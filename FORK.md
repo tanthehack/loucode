@@ -47,3 +47,9 @@ Places where loucode edits upstream T3 Code files (ADR 0021). Fork code lives in
 - `apps/web/src/components/sidebar/SidebarChrome.tsx`: the footer row renders the "Design canvas" entry (`design/canvas/SidebarDesignEntry.tsx`).
 - `apps/server/src/htmlRender/headlessChrome.ts`: `captureDesignPage` (and viewport height, scale and transparent options on `openPage`), so `design_screenshot` renders on the server when no desktop canvas can.
 - `apps/server/src/mcp/McpHttpServer.ts`: provides the design frame renderer to the screenshot tool.
+
+## Design canvas step 1: edit pipeline and inspector
+
+- `packages/contracts/src/designCanvasRpc.ts`: optional `change` (who changed a frame, and whether it was an undo) on frame events, for the agent-edited dot.
+- `apps/server/src/design/DesignCanvas.ts`: fills that `change` in when it publishes frame events.
+- `apps/web/src/components/CommandPalette.tsx`: "Undo design edit" / "Redo design edit" while the Design place is open.

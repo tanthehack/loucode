@@ -3,8 +3,15 @@ import type {
   DesignGetSelectionResult,
   DesignNodeId,
   DesignPageId,
+  DesignStyleState,
   DesignStyleTarget,
 } from "@t3tools/contracts/designCanvas";
+import {
+  TAILWIND_BREAKPOINTS,
+  targetForWidth,
+  type Breakpoint,
+} from "@t3tools/design-core/breakpoints";
+import type { StyleView } from "@t3tools/design-core/cascade";
 import { findElement, type ElementNode, type FrameDoc } from "@t3tools/design-core/model";
 import { create } from "zustand";
 
@@ -25,8 +32,28 @@ export interface DesignSelectionState {
   readonly checkoutKey: string | null;
   readonly pageId: DesignPageId | null;
   readonly nodes: ReadonlyArray<DesignNodeRef>;
-  /** Where edits land (the inspector's context bar). Base when empty. */
+  /**
+   * Where edits land (the inspector's context bar). Base when empty. It follows the width of the
+   * view Lou edits in unless a breakpoint is pinned, and carries the forced state.
+   */
   readonly target: DesignStyleTarget;
+  /** The width of the view Lou is editing in, as the canvas reports it. */
+  readonly viewWidth: number | null;
+  /** The selected frame's page.json width, used while the canvas hasn't reported a view. */
+  readonly frameWidth: number | null;
+  /** A breakpoint Lou picked in the context bar (null breakpoint is Base); null follows the view. */
+  readonly pin: { readonly breakpoint: number | null } | null;
+  /** Forced on the selection's render, and where edits land (ADR 0036). */
+  readonly forcedState: DesignStyleState | null;
+  readonly breakpoints: ReadonlyArray<Breakpoint>;
+  readonly setViewWidth: (width: number | null) => void;
+  readonly pinBreakpoint: (breakpoint: number | null | "follow") => void;
+  readonly forceState: (state: DesignStyleState | null) => void;
+  /** Kept current by `followEditContext` (editing/editTarget.ts). */
+  readonly setEditContext: (context: {
+    readonly breakpoints?: ReadonlyArray<Breakpoint>;
+    readonly frameWidth?: number | null;
+  }) => void;
   /** Replaces the selection; `additive` toggles `node` in and out of it instead (shift-click). */
   readonly select: (
     pageId: DesignPageId,
@@ -35,12 +62,43 @@ export interface DesignSelectionState {
   ) => void;
   readonly setNodes: (pageId: DesignPageId, nodes: ReadonlyArray<DesignNodeRef>) => void;
   readonly clear: () => void;
+  /** Pins the target's breakpoint and forces its state. */
   readonly setTarget: (target: DesignStyleTarget) => void;
   /** Opening another checkout, or another page, starts with nothing selected. */
   readonly enter: (checkoutKey: string, pageId: DesignPageId | null) => void;
 }
 
 const EMPTY_NODES: ReadonlyArray<DesignNodeRef> = [];
+
+type EditContext = Pick<
+  DesignSelectionState,
+  "viewWidth" | "frameWidth" | "pin" | "forcedState" | "breakpoints"
+>;
+
+/** The width edits are judged at: the reported view, else the frame, else the pinned breakpoint. */
+const viewWidthOf = (context: EditContext) =>
+  context.viewWidth ?? context.frameWidth ?? context.pin?.breakpoint ?? 0;
+
+export function resolveEditTarget(context: EditContext): DesignStyleTarget {
+  const breakpoint = context.pin
+    ? context.pin.breakpoint
+    : (targetForWidth(context.breakpoints, viewWidthOf(context)).breakpoint ?? null);
+  return {
+    ...(breakpoint === null ? {} : { breakpoint }),
+    ...(context.forcedState === null ? {} : { state: context.forcedState }),
+  };
+}
+
+/** What the inspector resolves values at: the view's width with the forced state. */
+export const editViewOf = (context: EditContext): StyleView => ({
+  width: viewWidthOf(context),
+  state: context.forcedState,
+});
+
+const withTarget = (current: EditContext, next: Partial<EditContext>) => {
+  const context = { ...current, ...next };
+  return { ...next, target: resolveEditTarget(context) };
+};
 
 export function nextSelection(
   current: ReadonlyArray<DesignNodeRef>,
@@ -61,6 +119,16 @@ export const useDesignSelectionStore = create<DesignSelectionState>()((set, get)
   pageId: null,
   nodes: EMPTY_NODES,
   target: {},
+  viewWidth: null,
+  frameWidth: null,
+  pin: null,
+  forcedState: null,
+  breakpoints: TAILWIND_BREAKPOINTS,
+  setViewWidth: (viewWidth) => set((state) => withTarget(state, { viewWidth })),
+  pinBreakpoint: (breakpoint) =>
+    set((state) => withTarget(state, { pin: breakpoint === "follow" ? null : { breakpoint } })),
+  forceState: (forcedState) => set((state) => withTarget(state, { forcedState })),
+  setEditContext: (context) => set((state) => withTarget(state, context)),
   select: (pageId, node, options) =>
     set((state) => ({
       pageId,
@@ -72,11 +140,22 @@ export const useDesignSelectionStore = create<DesignSelectionState>()((set, get)
     })),
   setNodes: (pageId, nodes) => set({ pageId, nodes }),
   clear: () => set({ nodes: EMPTY_NODES }),
-  setTarget: (target) => set({ target }),
+  setTarget: (target) =>
+    set((state) =>
+      withTarget(state, {
+        pin: { breakpoint: target.breakpoint ?? null },
+        forcedState: target.state ?? null,
+      }),
+    ),
   enter: (checkoutKey, pageId) => {
     const state = get();
     if (state.checkoutKey === checkoutKey && state.pageId === pageId) return;
-    set({ checkoutKey, pageId, nodes: EMPTY_NODES, target: {} });
+    set({
+      checkoutKey,
+      pageId,
+      nodes: EMPTY_NODES,
+      ...withTarget(state, { pin: null, forcedState: null }),
+    });
   },
 }));
 
