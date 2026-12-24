@@ -97,6 +97,8 @@ export default mergeConfig(
       outDir: packBootstrap ? "dist-exe" : packExecutable ? cliAssetDir : "dist",
       sourcemap: !packExecutable,
       clean: true,
+      // Read at runtime from beside the bundle; the SEA executable has no files beside it.
+      ...(packExecutable ? {} : { copy: ["src/design/designGuide.md"] }),
       // SEA can only resolve built-ins; keep dynamic imports inside each emitted module.
       ...(packExecutable ? { outputOptions: { codeSplitting: false } } : {}),
       ...(packMode === "1"

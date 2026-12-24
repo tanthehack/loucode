@@ -8,8 +8,10 @@ import {
   Actor,
   FrameOp,
   PageOp,
+  PagesOp,
   type AppliedFrameMutation,
   type AppliedPageMutation,
+  type AppliedPagesMutation,
 } from "./ops.ts";
 
 export const UndoEntry = Schema.Union([
@@ -20,6 +22,7 @@ export const UndoEntry = Schema.Union([
     ops: Schema.Array(FrameOp),
   }),
   Schema.Struct({ scope: Schema.Literal("page"), pageId: DesignPageId, ops: Schema.Array(PageOp) }),
+  Schema.Struct({ scope: Schema.Literal("pages"), ops: Schema.Array(PagesOp) }),
 ]);
 export type UndoEntry = typeof UndoEntry.Type;
 
@@ -40,12 +43,14 @@ export const emptyHistory: UndoHistory = { undo: [], redo: [] };
 
 const HISTORY_LIMIT = 100;
 
-type Applied = AppliedFrameMutation | AppliedPageMutation;
+type Applied = AppliedFrameMutation | AppliedPageMutation | AppliedPagesMutation;
 
 const inverseEntry = (applied: Applied): UndoEntry =>
   "frameId" in applied
     ? { scope: "frame", pageId: applied.pageId, frameId: applied.frameId, ops: applied.inverse }
-    : { scope: "page", pageId: applied.pageId, ops: applied.inverse };
+    : "pageId" in applied
+      ? { scope: "page", pageId: applied.pageId, ops: applied.inverse }
+      : { scope: "pages", ops: applied.inverse };
 
 function groupKey(applied: Applied): string | null {
   if (applied.actor.kind === "agent")

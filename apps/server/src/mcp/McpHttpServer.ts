@@ -76,6 +76,15 @@ import {
   DeviceScreenshotToolkit,
   DeviceStandardToolkit,
 } from "./toolkits/device/tools.ts";
+import * as DesignHandlers from "./toolkits/design/handlers.ts";
+import {
+  DesignScreenshotTool,
+  DesignScreenshotToolkit,
+  DesignStandardToolkit,
+} from "./toolkits/design/tools.ts";
+import * as DesignCanvas from "../design/DesignCanvas.ts";
+import * as DesignClientBridge from "../design/DesignClientBridge.ts";
+import * as ProjectService from "../project/ProjectService.ts";
 import * as HtmlHandlers from "./toolkits/html/handlers.ts";
 import { HtmlPreviewTool, HtmlPreviewToolkit, HtmlRenderToolkit } from "./toolkits/html/tools.ts";
 import { requestUrl } from "../requestUrl.ts";
@@ -801,6 +810,41 @@ const registerDeviceScreenshot = Effect.fn("McpHttpServer.registerDeviceScreensh
   );
 });
 
+const registerDesignScreenshot = Effect.fn("McpHttpServer.registerDesignScreenshot")(function* () {
+  const canvas = yield* DesignCanvas.DesignCanvas;
+  const bridge = yield* DesignClientBridge.DesignClientBridge;
+  const threads = yield* ThreadManagementService.ThreadManagementService;
+  const projects = yield* ProjectService.ProjectService;
+  const built = yield* decodeAsAdvertised(DesignScreenshotToolkit);
+  yield* registerImageTool(
+    DesignScreenshotTool,
+    (payload) =>
+      built.handle("design_screenshot", payload).pipe(
+        Stream.unwrap,
+        Stream.run(Sink.last()),
+        Effect.flatMap(Effect.fromOption),
+        Effect.map(({ encodedResult, ...rest }) => {
+          const { mimeType, width, height, data, ...frame } = encodedResult as {
+            readonly [key: string]: unknown;
+          };
+          return {
+            ...rest,
+            encodedResult: { ...frame, screenshot: { mimeType, width, height, data } },
+          };
+        }),
+      ),
+    (effect) =>
+      effect.pipe(
+        Effect.provideService(DesignCanvas.DesignCanvas, canvas),
+        Effect.provideService(DesignClientBridge.DesignClientBridge, bridge),
+        Effect.provideService(ThreadManagementService.ThreadManagementService, threads),
+        Effect.provideService(ProjectService.ProjectService, projects),
+      ),
+    "screenshot",
+    (error) => error.message,
+  );
+});
+
 const isOrchestratorMcpFailure = Schema.is(OrchestratorMcpFailure);
 const isDeviceToolError = Schema.is(DeviceToolError);
 
@@ -1207,6 +1251,11 @@ export const layerDeviceToolkit = Layer.mergeAll(
   layerDeviceScreenshotRegistration,
 );
 
+const layerDesignToolkit = Layer.mergeAll(
+  toolkitRegistration(DesignStandardToolkit, DesignHandlers.layerStandard),
+  imageToolRegistration(registerDesignScreenshot(), DesignHandlers.layerScreenshot),
+);
+
 /**
  * `McpServer` for in-process calls, which provide `McpInvocationContext`
  * around `callTool` as the auth middleware does for each /mcp request.
@@ -1249,6 +1298,7 @@ export const layerTools = Layer.mergeAll(
   layerPullRequestsToolkit,
   layerDeviceToolkit,
   layerHtmlToolkit,
+  layerDesignToolkit,
 );
 
 export const layer = layerMcpTransport(layerTools);

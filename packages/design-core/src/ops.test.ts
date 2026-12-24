@@ -7,6 +7,7 @@ import {
   applyFrameMutation,
   applyFrameOps,
   applyPageMutation,
+  applyPagesMutation,
   cloneWithFreshIds,
   setTextOps,
   type FrameMutation,
@@ -278,6 +279,8 @@ describe("applyPageMutation", () => {
     ],
     ["reorder", [{ type: "putFrame", frame: page.frames[0]!, index: 1 }]],
     ["remove a frame", [{ type: "removeFrame", frameId: "a" }]],
+    ["rename the page", [{ type: "replacePage", page: { ...page, name: "Start" } }]],
+    ["delete the page", [{ type: "replacePage", page: null }]],
   ])("%s, then undo it", (_name, ops) => {
     const forward = mutate(ops);
     expect(forward.state.page).not.toEqual(page);
@@ -291,5 +294,31 @@ describe("applyPageMutation", () => {
       }),
     );
     expect(back.state.page).toEqual(page);
+  });
+});
+
+describe("applyPagesMutation", () => {
+  it("swaps pages.json and undoes back, including from no file", () => {
+    const forward = Result.getOrThrow(
+      applyPagesMutation(
+        { revision: 0, pages: null },
+        {
+          mutationId: "p",
+          expectedRevision: 0,
+          actor: { kind: "user" },
+          ops: [{ type: "replacePages", pages: { version: 1, pages: ["home"] } }],
+        },
+      ),
+    );
+    expect(forward.state).toEqual({ revision: 1, pages: { version: 1, pages: ["home"] } });
+    const back = Result.getOrThrow(
+      applyPagesMutation(forward.state, {
+        mutationId: "undo",
+        expectedRevision: 1,
+        actor: { kind: "user" },
+        ops: forward.applied.inverse,
+      }),
+    );
+    expect(back.state).toEqual({ revision: 2, pages: null });
   });
 });

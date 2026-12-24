@@ -3,6 +3,7 @@ import { GitPreparePullRequestThreadInput, GitRunStackedActionInput } from "./gi
 import {
   AuthAccessWriteScope,
   AuthEnvironmentMaintainScope,
+  AuthFilesystemWriteScope,
   AuthOrchestrationOperateScope,
   AuthOrchestrationReadScope,
   AuthPreviewOperateScope,
@@ -79,6 +80,15 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.peerLinksUnlink]: AuthAccessWriteScope,
   // A link lets every agent here reach the other environment: Settings' bar.
   [WS_METHODS.peerLinksAnswerRequest]: AuthAccessWriteScope,
+  // Design canvas edits write the checkout's design/ files.
+  [WS_METHODS.designCreatePage]: AuthFilesystemWriteScope,
+  [WS_METHODS.designRenamePage]: AuthFilesystemWriteScope,
+  [WS_METHODS.designDeletePage]: AuthFilesystemWriteScope,
+  [WS_METHODS.designReorderPages]: AuthFilesystemWriteScope,
+  [WS_METHODS.designApplyMutation]: AuthFilesystemWriteScope,
+  [WS_METHODS.designUndo]: AuthFilesystemWriteScope,
+  [WS_METHODS.designRedo]: AuthFilesystemWriteScope,
+  [WS_METHODS.designSetUserLock]: AuthFilesystemWriteScope,
 } as const;
 export type ClientGuardedRpcTag = keyof typeof CLIENT_GUARDED_RPC_SCOPES;
 

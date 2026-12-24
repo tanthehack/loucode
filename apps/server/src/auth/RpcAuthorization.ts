@@ -216,6 +216,12 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.subscribeServerConfig]: AuthOrchestrationReadScope,
   [WS_METHODS.subscribeServerLifecycle]: AuthOrchestrationReadScope,
   [WS_METHODS.subscribeAuthAccess]: AuthAccessReadScope,
+  [WS_METHODS.designListPages]: AuthFilesystemReadScope,
+  [WS_METHODS.designReadPage]: AuthFilesystemReadScope,
+  [WS_METHODS.subscribeDesignCanvas]: AuthFilesystemReadScope,
+  // An open canvas answers agents' selection and screenshot requests with what it shows.
+  [WS_METHODS.subscribeDesignClientRequests]: AuthFilesystemReadScope,
+  [WS_METHODS.designRespondClientRequest]: AuthFilesystemReadScope,
 } as const satisfies Readonly<Record<WsRpcMethod, AuthEnvironmentScope>>;
 
 export function requiredScopeForRpcMethod(method: string): AuthEnvironmentScope {

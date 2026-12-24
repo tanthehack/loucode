@@ -29,7 +29,7 @@ import {
   type ElementNode,
   type NodeStyle,
 } from "./model.ts";
-import { PageFile, PageFrame } from "./pageFile.ts";
+import { PageFile, PageFrame, PagesFile } from "./pageFile.ts";
 
 export const Actor = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("user") }),
@@ -93,8 +93,17 @@ export const PageOp = Schema.Union([
     index: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
   }),
   Schema.Struct({ type: Schema.Literal("removeFrame"), frameId: DesignFrameId }),
+  /** Whole page.json swap: renaming, file edits, creating (from null) and deleting (to null). */
+  Schema.Struct({ type: Schema.Literal("replacePage"), page: Schema.NullOr(PageFile) }),
 ]);
 export type PageOp = typeof PageOp.Type;
+
+/** `pages.json` changes. Null means the file doesn't exist. */
+export const PagesOp = Schema.Struct({
+  type: Schema.Literal("replacePages"),
+  pages: Schema.NullOr(PagesFile),
+});
+export type PagesOp = typeof PagesOp.Type;
 
 const MutationFields = {
   mutationId: DesignMutationId,
@@ -141,6 +150,21 @@ export const AppliedPageMutation = Schema.Struct({
 });
 export type AppliedPageMutation = typeof AppliedPageMutation.Type;
 
+export const PagesMutation = Schema.Struct({
+  expectedRevision: DesignRevision,
+  ...MutationFields,
+  ops: Schema.Array(PagesOp).check(Schema.isMinLength(1)),
+});
+export type PagesMutation = typeof PagesMutation.Type;
+
+export const AppliedPagesMutation = Schema.Struct({
+  revision: DesignRevision,
+  ...MutationFields,
+  ops: Schema.Array(PagesOp),
+  inverse: Schema.Array(PagesOp),
+});
+export type AppliedPagesMutation = typeof AppliedPagesMutation.Type;
+
 export class DesignStaleRevisionError extends Schema.TaggedError<DesignStaleRevisionError>()(
   "DesignStaleRevisionError",
   { expectedRevision: DesignRevision, actualRevision: DesignRevision },
@@ -154,6 +178,7 @@ export class DesignOpError extends Schema.TaggedError<DesignOpError>()("DesignOp
   opIndex: Schema.Int,
   reason: Schema.Literals([
     "frame-missing",
+    "page-missing",
     "node-missing",
     "not-a-container",
     "index-out-of-range",
@@ -472,9 +497,13 @@ export function applyFrameMutation(
 }
 
 function applyPageOp(
-  page: PageFile,
+  page: PageFile | null,
   op: PageOp,
-): Result.Result<Step<PageFile, PageOp>, readonly [OpReason, string?]> {
+): Result.Result<Step<PageFile | null, PageOp>, readonly [OpReason, string?]> {
+  if (op.type === "replacePage") {
+    return Result.succeed({ doc: op.page, inverse: { type: "replacePage", page } });
+  }
+  if (!page) return Result.fail(["page-missing"]);
   const index = page.frames.findIndex(
     (frame) => frame.id === (op.type === "putFrame" ? op.frame.id : op.frameId),
   );
@@ -498,7 +527,8 @@ function applyPageOp(
 
 export interface PageState {
   readonly revision: number;
-  readonly page: PageFile;
+  /** Null when the page has no folder (not created yet, or deleted). */
+  readonly page: PageFile | null;
 }
 
 export function applyPageMutation(
@@ -521,4 +551,37 @@ export function applyPageMutation(
     const revision = state.revision + 1;
     return { state: { revision, page: doc }, applied: { ...rest, revision, inverse } };
   });
+}
+
+export interface PagesState {
+  readonly revision: number;
+  /** Null when `pages.json` doesn't exist. */
+  readonly pages: PagesFile | null;
+}
+
+export function applyPagesMutation(
+  state: PagesState,
+  mutation: PagesMutation,
+): Result.Result<
+  { readonly state: PagesState; readonly applied: AppliedPagesMutation },
+  DesignStaleRevisionError | DesignOpError
+> {
+  if (mutation.expectedRevision !== state.revision) {
+    return Result.fail(
+      new DesignStaleRevisionError({
+        expectedRevision: mutation.expectedRevision,
+        actualRevision: state.revision,
+      }),
+    );
+  }
+  return Result.map(
+    applyAll(state.pages, mutation.ops, (pages: PagesFile | null, op: PagesOp) =>
+      Result.succeed({ doc: op.pages, inverse: { type: "replacePages" as const, pages } }),
+    ),
+    ({ doc, inverse }) => {
+      const { expectedRevision: _, ...rest } = mutation;
+      const revision = state.revision + 1;
+      return { state: { revision, pages: doc }, applied: { ...rest, revision, inverse } };
+    },
+  );
 }

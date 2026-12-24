@@ -230,6 +230,19 @@ const RPC_AGGREGATES = {
   [WS_METHODS.subscribeServerConfig]: "server",
   [WS_METHODS.subscribeServerLifecycle]: "server",
   [WS_METHODS.subscribeAuthAccess]: "auth",
+  [WS_METHODS.designListPages]: "design",
+  [WS_METHODS.designReadPage]: "design",
+  [WS_METHODS.designCreatePage]: "design",
+  [WS_METHODS.designRenamePage]: "design",
+  [WS_METHODS.designDeletePage]: "design",
+  [WS_METHODS.designReorderPages]: "design",
+  [WS_METHODS.designApplyMutation]: "design",
+  [WS_METHODS.designUndo]: "design",
+  [WS_METHODS.designRedo]: "design",
+  [WS_METHODS.designSetUserLock]: "design",
+  [WS_METHODS.designRespondClientRequest]: "design",
+  [WS_METHODS.subscribeDesignCanvas]: "design",
+  [WS_METHODS.subscribeDesignClientRequests]: "design",
 } as const satisfies Readonly<Record<WsRpcMethod, string>>;
 
 const RPC_SPAN_PREFIX = "ws.rpc";
