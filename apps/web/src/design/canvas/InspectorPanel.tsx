@@ -1,43 +1,63 @@
-import type { DesignStyleTarget } from "@t3tools/contracts/designCanvas";
-import { emitNodeRule } from "@t3tools/design-core/css";
-import {
-  compareBlocks,
-  findElement,
-  type FrameDoc,
-  type StyleBlock,
-} from "@t3tools/design-core/model";
-import { HashIcon } from "lucide-react";
+import type { DesignFrameId } from "@t3tools/contracts/designCanvas";
+import { inspectorView, type FieldView } from "@t3tools/design-core/inspector";
+import { findElement, type FrameDoc } from "@t3tools/design-core/model";
+import type { ReactNode } from "react";
+import { useStore } from "zustand";
 
 import { Tabs, TabsList, TabsPanel, TabsTab } from "../../components/ui/tabs";
-import { useDesignSelectionStore, type DesignNodeRef } from "./selectionStore";
+import { toastManager } from "../../components/ui/toast";
+import {
+  committedFrame,
+  displayedFrame,
+  displayedPage,
+  frameKey,
+  type DesignCanvasController,
+} from "./canvasStore";
+import { isAgentEdited } from "./editing/agentEdits";
+import type { DesignEditor } from "./editing/editPipeline";
+import { ContextBar } from "./inspector/ContextBar";
+import { CssTab } from "./inspector/CssTab";
+import { DesignTab, type FrameGeometry } from "./inspector/DesignTab";
+import { createInspectorActions } from "./inspector/inspectorActions";
+import { editViewOf, useDesignSelectionStore } from "./selectionStore";
 
-/** "Base", "≥768px :hover": where a style block applies. */
-function styleTargetLabel(target: Pick<StyleBlock, "breakpoint" | "state"> | DesignStyleTarget) {
-  const breakpoint = target.breakpoint ?? null;
-  const state = target.state ?? null;
-  if (breakpoint === null && state === null) return "Base";
-  return [breakpoint === null ? null : `≥${breakpoint}px`, state === null ? null : `:${state}`]
-    .filter(Boolean)
-    .join(" ");
-}
+export type MeasureNode = (
+  frameId: DesignFrameId,
+  nodeId: string,
+) => { readonly width: number; readonly height: number } | null;
+
+const NO_MEASURE: MeasureNode = () => null;
 
 /**
- * Step 0's inspector: read-only. It shows the selected node's id, tag and style blocks; editing
- * arrives with the inspector controls (ADR 0017).
+ * The inspector (ADR 0017): the context bar, then Design and CSS tabs for the selection. Values
+ * come from design-core's view model at the edit target; edits go through the edit pipeline.
  */
 export function InspectorPanel(props: {
-  readonly docForFrame: (frameId: DesignNodeRef["frameId"]) => FrameDoc | null;
+  readonly controller: DesignCanvasController;
+  readonly editor: DesignEditor;
+  /** The node's size on the canvas in CSS pixels, for switching W or H to Fixed. */
+  readonly measureNode?: MeasureNode;
 }) {
-  const nodes = useDesignSelectionStore((state) => state.nodes);
-  const target = useDesignSelectionStore((state) => state.target);
-  const ref = nodes.length === 1 ? nodes[0]! : null;
-  const doc = ref ? props.docForFrame(ref.frameId) : null;
-  const element = ref && doc ? findElement(doc.root, ref.nodeId) : undefined;
-  const blocks = element
-    ? element.style.blocks.filter((block) => block.declarations.length > 0).toSorted(compareBlocks)
-    : [];
+  const canvas = useStore(props.controller.store);
+  const selection = useDesignSelectionStore();
+  const pageId = selection.pageId ?? canvas.currentPageId;
+  const docFor = (frameId: DesignFrameId): FrameDoc | null =>
+    pageId === null ? null : (displayedFrame(canvas, frameKey(pageId, frameId))?.doc ?? null);
+  const baseDocFor = (frameId: DesignFrameId): FrameDoc | null =>
+    pageId === null ? null : (committedFrame(canvas, frameKey(pageId, frameId))?.doc ?? null);
 
-  return (
+  const refs = selection.nodes.filter((ref) => docFor(ref.frameId) !== null);
+  const view = editViewOf(selection);
+  const inspected =
+    refs.length === 0
+      ? null
+      : inspectorView(
+          refs.map((ref) => ({ doc: docFor(ref.frameId)!, nodeId: ref.nodeId })),
+          view,
+          selection.target,
+        );
+
+  const tabs = (body: ReactNode) => (
     <Tabs defaultValue="design" className="flex min-h-0 flex-1 flex-col">
       <div className="px-2 pt-2">
         <TabsList className="w-full">
@@ -48,65 +68,103 @@ export function InspectorPanel(props: {
           <TabsTab value="css">CSS</TabsTab>
         </TabsList>
       </div>
-      {element === undefined ? (
-        <p className="p-3 text-meta text-muted-foreground">
-          {nodes.length > 1
-            ? `${nodes.length} layers selected.`
-            : "Select a layer to see its styles."}
-        </p>
-      ) : (
-        <>
-          <div className="mx-2 mt-2 flex h-8 items-center gap-2 rounded-control bg-field px-2 text-label">
-            <HashIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
-            <span className="min-w-0 flex-1 truncate text-strong-foreground">{element.id}</span>
-            <span className="shrink-0 font-mono text-caption text-dim-foreground">
-              {`<${element.tag}>`}
-            </span>
-            <span className="shrink-0 text-caption text-muted-foreground">
-              {styleTargetLabel(target)}
-            </span>
-          </div>
-          <TabsPanel value="design" className="min-h-0 flex-1 overflow-y-auto">
-            <div className="p-2">
-              {blocks.length === 0 ? (
-                <p className="px-1 text-meta text-muted-foreground">No styles on this layer.</p>
-              ) : (
-                <div className="flex flex-col gap-3">
-                  {blocks.map((block) => (
-                    <section key={styleTargetLabel(block)} className="flex flex-col gap-1">
-                      <h4 className="px-1 text-label text-strong-foreground">
-                        {styleTargetLabel(block)}
-                      </h4>
-                      <dl className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] gap-x-2 gap-y-1 px-1 text-meta">
-                        {block.declarations.map((declaration) => (
-                          <div
-                            key={`${declaration.property}:${declaration.value}`}
-                            className="contents"
-                          >
-                            <dt className="truncate text-muted-foreground">
-                              {declaration.property}
-                            </dt>
-                            <dd className="truncate font-mono text-foreground">
-                              {declaration.value}
-                            </dd>
-                          </div>
-                        ))}
-                      </dl>
-                    </section>
-                  ))}
-                </div>
-              )}
-            </div>
-          </TabsPanel>
-          <TabsPanel value="css" className="min-h-0 flex-1 overflow-auto">
-            <div className="p-2">
-              <pre className="whitespace-pre-wrap font-mono text-caption text-foreground">
-                {emitNodeRule(element.id, element.style) ?? "No styles on this layer."}
-              </pre>
-            </div>
-          </TabsPanel>
-        </>
-      )}
+      {body}
     </Tabs>
+  );
+
+  if (pageId === null || inspected === null) {
+    return tabs(
+      <p className="p-3 text-meta text-muted-foreground">
+        {selection.nodes.length > 1
+          ? `${selection.nodes.length} layers selected.`
+          : "Select a layer to edit it."}
+      </p>,
+    );
+  }
+
+  const last = refs.at(-1)!;
+  const element = findElement(docFor(last.frameId)!.root, last.nodeId);
+  const locks = refs.map((ref) => props.editor.lockOf(pageId, ref.frameId));
+  const lock =
+    locks.find((entry) => entry?.kind === "user") ?? locks.find((entry) => entry) ?? null;
+  const disabled = lock?.kind === "user";
+
+  const page = canvas.pages.find((entry) => entry.pageId === pageId);
+  const onlyRoots = refs.every((ref) => docFor(ref.frameId)?.root.id === ref.nodeId);
+  const summary =
+    onlyRoots && refs.length === 1 && page
+      ? displayedPage(canvas, page).frames.find((frame) => frame.frameId === last.frameId)
+      : undefined;
+  const frame: FrameGeometry | null = summary
+    ? {
+        frameId: summary.frameId,
+        x: summary.x,
+        y: summary.y,
+        width: summary.width,
+        height: summary.height,
+      }
+    : null;
+
+  const actions = createInspectorActions({
+    pageId,
+    refs,
+    baseDoc: baseDocFor,
+    editor: props.editor,
+    target: selection.target,
+    view,
+    measure: props.measureNode ?? NO_MEASURE,
+    notify: (message) => toastManager.add({ type: "error", title: message }),
+  });
+
+  const agentEdited = (field: FieldView) =>
+    refs.some((ref) =>
+      isAgentEdited(
+        canvas.agentMarks[frameKey(pageId, ref.frameId)]?.[ref.nodeId],
+        field.property,
+        {
+          sizing: field.mode !== undefined,
+        },
+      ),
+    );
+
+  return tabs(
+    <>
+      <ContextBar
+        name={
+          refs.length > 1
+            ? `${refs.length} layers`
+            : frame
+              ? (summary?.name ?? last.nodeId)
+              : last.nodeId
+        }
+        tag={refs.length > 1 ? null : (element?.tag ?? null)}
+        targetApplies={inspected.targetApplies}
+        lock={lock}
+      />
+      <TabsPanel value="design" className="min-h-0 flex-1 overflow-y-auto">
+        <DesignTab
+          // Fields keep drafts while typing; another selection starts fresh.
+          key={refs.map((ref) => `${ref.frameId}/${ref.nodeId}`).join(",")}
+          view={inspected}
+          target={selection.target}
+          actions={actions}
+          disabled={disabled}
+          agentEdited={agentEdited}
+          frame={frame}
+        />
+      </TabsPanel>
+      <TabsPanel value="css" className="min-h-0 flex-1 overflow-y-auto">
+        {inspected.css ? (
+          <CssTab
+            css={inspected.css}
+            breakpoints={selection.breakpoints}
+            disabled={disabled}
+            onReplace={actions.replaceBlock}
+          />
+        ) : (
+          <p className="p-3 text-meta text-muted-foreground">Select one layer to see its CSS.</p>
+        )}
+      </TabsPanel>
+    </>,
   );
 }

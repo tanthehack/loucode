@@ -29,12 +29,15 @@ import { useEnvironment } from "../../state/environments";
 import {
   answerDesignClientRequests,
   createDesignCanvasSource,
+  createDesignEditClient,
   type DesignCanvasSource,
   type DesignCanvasTarget,
 } from "./canvasSource";
 import {
   canvasDisplayStatus,
   createDesignCanvasController,
+  displayedFrame,
+  displayedPage,
   frameKey,
   type DesignCanvasState,
   type LoadedFrame,
@@ -47,6 +50,7 @@ import {
   type DesignPlaceSearch,
 } from "./checkout";
 import { designPlaceExitHref } from "./designPlaceNavigation";
+import { createDesignEditing } from "./editing/designEditing";
 import { InspectorPanel } from "./InspectorPanel";
 import { LayersPanel } from "./LayersPanel";
 import { captureDesignScreenshot } from "./screenshot/captureForCheckout";
@@ -110,6 +114,9 @@ function DesignPlaceForCheckout(props: {
   const project = useProject(scopeProjectRef(checkout.environmentId, checkout.projectId));
   const [source] = useState(() => createDesignCanvasSource(target));
   const [controller] = useState(() => createDesignCanvasController(source, search.page ?? null));
+  const [editing] = useState(() =>
+    createDesignEditing(controller, createDesignEditClient(target), DESIGN_TOKENS),
+  );
   const canvas = useStore(controller.store);
   const connection = useEnvironment(checkout.environmentId)?.connection ?? null;
   const status = canvasDisplayStatus(canvas.status, connection);
@@ -119,8 +126,13 @@ function DesignPlaceForCheckout(props: {
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- follows the checkout's design/ folder through the canvas source while the place is open
   useEffect(() => {
     useDesignSelectionStore.getState().enter(checkoutKey, null);
-    return controller.start();
-  }, [controller, checkoutKey]);
+    const stopCanvas = controller.start();
+    const stopEditing = editing.start(() => document.querySelector("[data-design-place]"));
+    return () => {
+      stopEditing();
+      stopCanvas();
+    };
+  }, [controller, editing, checkoutKey]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- answers agents' selection and screenshot requests over the server's client bridge while the place is open
   useEffect(
@@ -154,18 +166,22 @@ function DesignPlaceForCheckout(props: {
       }),
     });
 
-  const currentPage = canvas.pages.find((page) => page.pageId === canvas.currentPageId) ?? null;
+  const listedPage = canvas.pages.find((page) => page.pageId === canvas.currentPageId);
+  // With Lou's pending edits and in-gesture previews (editing/editPipeline.ts).
+  const currentPage = listedPage ? displayedPage(canvas, listedPage) : null;
   const loaded: Record<string, LoadedFrame> = {};
   for (const frame of currentPage?.frames ?? []) {
-    const entry = canvas.frames[frameKey(currentPage!.pageId, frame.frameId)];
+    const entry = displayedFrame(canvas, frameKey(currentPage!.pageId, frame.frameId));
     if (entry) loaded[frame.frameId] = entry;
   }
-  const docForFrame = (frameId: string) => loaded[frameId]?.doc ?? null;
   const checkoutLabel = checkout.worktreePath?.split(/[\\/]/).at(-1) ?? "Main checkout";
 
   return (
     <SidebarInset className="h-dvh min-h-0 overflow-hidden overscroll-y-none isolate">
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-background text-foreground">
+      <div
+        data-design-place=""
+        className="flex min-h-0 min-w-0 flex-1 flex-col bg-background text-foreground"
+      >
         <WorkspacePageHeader electron={isElectron}>
           <WorkspaceBreadcrumb ariaLabel="Design canvas" className="min-w-0 flex-1">
             <WorkspaceBreadcrumbItem className="truncate text-muted-foreground">
@@ -277,7 +293,7 @@ function DesignPlaceForCheckout(props: {
             aria-label="Inspector"
             className="flex w-[270px] shrink-0 flex-col border-l border-border"
           >
-            <InspectorPanel docForFrame={docForFrame} />
+            <InspectorPanel controller={controller} editor={editing.editor} />
           </aside>
         </div>
       </div>

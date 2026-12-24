@@ -2,17 +2,27 @@ import {
   EnvironmentRegistry,
   type EnvironmentSupervisor,
 } from "@t3tools/client-runtime/connection";
-import { request, subscribe } from "@t3tools/client-runtime/rpc";
+import { request, requestGuarded, subscribe } from "@t3tools/client-runtime/rpc";
 import { followStreamInEnvironment } from "@t3tools/client-runtime/state/runtime";
 import {
   WS_METHODS,
+  type DesignApplyMutationInput,
   type DesignClientRequest,
   type DesignClientResponse,
+  type DesignFrameChange,
   type DesignFrameSnapshot,
+  type DesignHistoryState,
+  type DesignPageFileSnapshot,
   type DesignReadPageResult,
   type EnvironmentId,
 } from "@t3tools/contracts";
-import type { DesignListPagesResult, DesignPageId } from "@t3tools/contracts/designCanvas";
+import type {
+  DesignListPagesResult,
+  DesignPageId,
+  DesignRevision,
+  DesignToolError,
+  DesignWorkingOnMarker,
+} from "@t3tools/contracts/designCanvas";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import { AtomRegistry } from "effect/reactivity";
@@ -31,7 +41,14 @@ export interface DesignCanvasTarget {
 /** Something in the checkout's `design/` folder changed. Ignore what isn't newer than you hold. */
 export type DesignCanvasChange =
   | { readonly kind: "pages"; readonly list: DesignListPagesResult }
-  | { readonly kind: "frame"; readonly frame: DesignFrameSnapshot };
+  | {
+      readonly kind: "frame";
+      readonly frame: DesignFrameSnapshot;
+      readonly change?: DesignFrameChange | undefined;
+    }
+  | { readonly kind: "page"; readonly page: DesignPageFileSnapshot }
+  | { readonly kind: "markers"; readonly markers: ReadonlyArray<DesignWorkingOnMarker> }
+  | { readonly kind: "history"; readonly history: DesignHistoryState };
 
 /** What the place reads a checkout's canvas through. Tests pass a fake. */
 export interface DesignCanvasSource {
@@ -87,9 +104,63 @@ export function createDesignCanvasSource(target: DesignCanvasTarget): DesignCanv
       requestIn(environmentId, request(WS_METHODS.designReadPage, { cwd, pageId })),
     subscribe: (listener) =>
       followIn(environmentId, subscribe(WS_METHODS.subscribeDesignCanvas, { cwd }), (event) => {
-        if (event.type === "pages") listener({ kind: "pages", list: event.list });
-        else if (event.type === "frame") listener({ kind: "frame", frame: event.frame });
+        switch (event.type) {
+          case "pages":
+            return listener({ kind: "pages", list: event.list });
+          case "frame":
+            return listener({ kind: "frame", frame: event.frame, change: event.change });
+          case "page":
+            return listener({ kind: "page", page: event.page });
+          case "markers":
+            return listener({ kind: "markers", markers: event.markers });
+          case "history":
+            return listener({ kind: "history", history: event.history });
+        }
       }),
+  };
+}
+
+/** The server's answer to one of Lou's edits. A refusal carries the tool error; a lost connection rejects. */
+export type DesignMutationOutcome =
+  | { readonly ok: true; readonly revision: DesignRevision }
+  | { readonly ok: false; readonly failure: DesignToolError };
+
+export type DesignMutationRequest = Omit<DesignApplyMutationInput, "cwd">;
+
+/** Lou's edits to one checkout's canvas. Tests pass a fake. */
+export interface DesignEditClient {
+  readonly applyMutation: (input: DesignMutationRequest) => Promise<DesignMutationOutcome>;
+  readonly undo: () => Promise<DesignHistoryState>;
+  readonly redo: () => Promise<DesignHistoryState>;
+}
+
+const refused = (message: string): DesignMutationOutcome => ({
+  ok: false,
+  failure: { code: "invalid_edit", message },
+});
+
+export function createDesignEditClient(target: DesignCanvasTarget): DesignEditClient {
+  const { environmentId, cwd } = target;
+  const replay = (method: typeof WS_METHODS.designUndo | typeof WS_METHODS.designRedo) =>
+    requestIn(
+      environmentId,
+      requestGuarded(method, { cwd }).pipe(Effect.map((result) => result.history)),
+    );
+  return {
+    applyMutation: (input) =>
+      requestIn(
+        environmentId,
+        requestGuarded(WS_METHODS.designApplyMutation, { cwd, ...input }).pipe(
+          Effect.map((result): DesignMutationOutcome => ({ ok: true, revision: result.revision })),
+          Effect.catchTags({
+            DesignCanvasRpcError: (error) =>
+              Effect.succeed<DesignMutationOutcome>({ ok: false, failure: error.failure }),
+            EnvironmentAuthorizationError: (error) => Effect.succeed(refused(error.message)),
+          }),
+        ),
+      ),
+    undo: () => replay(WS_METHODS.designUndo),
+    redo: () => replay(WS_METHODS.designRedo),
   };
 }
 

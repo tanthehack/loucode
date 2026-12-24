@@ -77,8 +77,11 @@ import {
   SwatchBookIcon,
   TextSearchIcon,
   UserPlusIcon,
+  Redo2Icon,
+  Undo2Icon,
 } from "lucide-react";
 import { isDesignPlacePath } from "../design/canvas/checkout";
+import { getActiveDesignEditor } from "../design/canvas/editing/activeEditor";
 import { toggleDesignPlace } from "../design/canvas/designPlaceNavigation";
 import { openThreadFind } from "./chat/threadFindStore";
 import {
@@ -1710,6 +1713,31 @@ function OpenCommandPaletteDialog(props: {
       toggleDesignPlace(router);
     },
   });
+
+  const designEditor = onDesignPlace ? getActiveDesignEditor() : null;
+  if (designEditor) {
+    const designHistory = designEditor.history();
+    actionItems.push(
+      {
+        kind: "action",
+        value: "action:design-undo",
+        searchTerms: ["undo", "design", "canvas", "edit"],
+        title: "Undo design edit",
+        icon: <Undo2Icon className={ITEM_ICON_CLASS} />,
+        disabled: !designHistory.canUndo,
+        run: async () => designEditor.undo(),
+      },
+      {
+        kind: "action",
+        value: "action:design-redo",
+        searchTerms: ["redo", "design", "canvas", "edit"],
+        title: "Redo design edit",
+        icon: <Redo2Icon className={ITEM_ICON_CLASS} />,
+        disabled: !designHistory.canRedo,
+        run: async () => designEditor.redo(),
+      },
+    );
+  }
 
   for (const direction of [1, -1] as const) {
     const title = direction === 1 ? "Focus Next Workspace Area" : "Focus Previous Workspace Area";

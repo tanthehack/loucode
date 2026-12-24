@@ -105,6 +105,18 @@ export const DesignHistoryState = Schema.Struct({
 export type DesignHistoryState = typeof DesignHistoryState.Type;
 
 /**
+ * Who changed a frame, and how. An undo or redo names whoever made the step it replays, so
+ * undoing an agent's turn arrives as `{ kind: "undo", actor: "agent", turnId }`.
+ */
+export const DesignFrameChange = Schema.Struct({
+  kind: Schema.Literals(["edit", "undo", "redo"]),
+  actor: Schema.Literals(["user", "agent", "external"]),
+  /** Agent changes only: the turn, which is one undo step. */
+  turnId: Schema.optionalKey(Schema.String),
+});
+export type DesignFrameChange = typeof DesignFrameChange.Type;
+
+/**
  * Live changes to one checkout's canvas. Subscribe before reading so nothing is missed, and
  * ignore frame and page events whose revision is not newer than what you hold.
  * The stream starts with `pages`, `markers` and `history` events for the current state.
@@ -113,7 +125,12 @@ export const DesignCanvasEvent = Schema.Union([
   /** The page list changed: order, a page added or removed, or a page renamed. */
   Schema.Struct({ type: Schema.Literal("pages"), list: DesignListPagesResult }),
   Schema.Struct({ type: Schema.Literal("page"), page: DesignPageFileSnapshot }),
-  Schema.Struct({ type: Schema.Literal("frame"), frame: DesignFrameSnapshot }),
+  Schema.Struct({
+    type: Schema.Literal("frame"),
+    frame: DesignFrameSnapshot,
+    /** Missing for the canvas loading files it hadn't read yet. */
+    change: Schema.optionalKey(DesignFrameChange),
+  }),
   /** Every marker on the canvas, whenever one changes. */
   Schema.Struct({
     type: Schema.Literal("markers"),

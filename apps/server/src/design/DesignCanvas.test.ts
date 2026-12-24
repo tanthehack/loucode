@@ -1,6 +1,6 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
-import { ThreadId, type DesignCanvasEvent } from "@t3tools/contracts";
+import { ThreadId, type DesignCanvasEvent, type DesignFrameSnapshot } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -266,6 +266,37 @@ it.effect("undoes a page delete, restoring its files", () =>
         (yield* canvas.listPages(root)).pages.map((page) => page.pageId),
         [frame.pageId],
       );
+    }),
+  ),
+);
+
+it.effect("frame events say who changed the frame, and an undo names the step it replays", () =>
+  harness(({ root, canvas, createFrame, nextEvent }) =>
+    Effect.gen(function* () {
+      const frame = yield* createFrame;
+      const ofFrame = (after: number) => (event: { frame: DesignFrameSnapshot }) =>
+        event.frame.frameId === frame.frameId && event.frame.revision > after;
+      const created = yield* nextEvent("frame", ofFrame(-1));
+      assert.deepStrictEqual(created.change, { kind: "edit", actor: "agent", turnId: "turn-1" });
+
+      yield* canvas.applyUserMutation(root, {
+        scope: "frame",
+        pageId: frame.pageId,
+        frameId: frame.frameId,
+        expectedRevision: frame.revision,
+        mutationId: "lou-1",
+        ops: [{ type: "setStyles", nodeId: "title", target: {}, set: { color: "red" } }],
+      });
+      const edited = yield* nextEvent("frame", ofFrame(frame.revision));
+      assert.deepStrictEqual(edited.change, { kind: "edit", actor: "user" });
+
+      yield* canvas.undo(root);
+      const undone = yield* nextEvent("frame", ofFrame(edited.frame.revision));
+      assert.deepStrictEqual(undone.change, { kind: "undo", actor: "user" });
+
+      yield* canvas.undo(root);
+      const turnUndone = yield* nextEvent("frame", ofFrame(undone.frame.revision));
+      assert.deepStrictEqual(turnUndone.change, { kind: "undo", actor: "agent", turnId: "turn-1" });
     }),
   ),
 );

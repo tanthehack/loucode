@@ -3,6 +3,7 @@
 // State lives in memory per checkout, keyed by its resolved root; the files are the truth.
 import type {
   DesignCanvasEvent,
+  DesignFrameChange,
   DesignFrameSnapshot,
   DesignHistoryState,
   DesignPageFileSnapshot,
@@ -697,9 +698,19 @@ const make = Effect.gen(function* () {
     }
 
     const events: DesignCanvasEvent[] = [];
+    // Loading files the canvas hadn't read yet isn't a change anyone made.
+    const change: DesignFrameChange | undefined =
+      record.kind === "none"
+        ? undefined
+        : {
+            kind: record.kind,
+            actor: tx.actor.kind,
+            ...(tx.actor.kind === "agent" ? { turnId: tx.actor.turnId } : {}),
+          };
     for (const key of tx.frames.keys()) {
       const [pageId, frameId] = key.split("/") as [DesignPageId, DesignFrameId];
-      events.push({ type: "frame", frame: frameSnapshot(checkout, pageId, frameId) });
+      const frame = frameSnapshot(checkout, pageId, frameId);
+      events.push(change ? { type: "frame", frame, change } : { type: "frame", frame });
     }
     for (const pageId of tx.pages.keys()) {
       events.push({ type: "page", page: pageSnapshot(checkout, pageId) });
