@@ -119,6 +119,20 @@
       "sourceUrl": "https://github.com/ghostty-org/ghostty"
     },
     {
+      "bundles": ["desktop", "web"],
+      "license": "CC-BY-4.0",
+      "name": "Solar icons by 480 Design",
+      "sourceUrl": "https://www.figma.com/community/file/1166831539721848736",
+      "generatedNotices": [
+        {
+          "licenseId": "CC-BY-4.0",
+          "preamble": [
+            "loucode draws its interface icons with Solar by 480 Design:\nhttps://www.figma.com/community/file/1166831539721848736\n\nThe glyphs come from @iconify-json/solar. They are rounded to two decimal places and drawn at the stroke weight the interface uses; provider marks are redrawn on the same grid. Solar is licensed under the Creative Commons Attribution 4.0 International license."
+          ]
+        }
+      ]
+    },
+    {
       "bundles": ["assets", "web"],
       "license": "MIT",
       "name": "Symbols Nerd Font Mono",

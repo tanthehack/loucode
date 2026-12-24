@@ -7,15 +7,7 @@ import {
 } from "@t3tools/client-runtime/state/provider-instance-display";
 
 import { ProviderDriverKind } from "@t3tools/contracts";
-import {
-  AnthropicIcon,
-  AntigravityIcon,
-  ClaudeAI,
-  Icon,
-  OllamaIcon,
-  OpenAI,
-  OpenRouterIcon,
-} from "../Icons";
+import { ProviderMark, type ProviderMarkName } from "~/design/icons/ProviderMark";
 
 import { cn } from "~/lib/utils";
 import { providerClients } from "../settings/providerDriverMeta";
@@ -26,15 +18,20 @@ import {
   resolveOfficialAcpRegistryIconUrl,
 } from "../settings/AcpRegistryIcon";
 
-const PROVIDER_ICON_BY_PROVIDER: Partial<Record<ProviderDriverKind, Icon>> = {
-  [ProviderDriverKind.make("codex")]: OpenAI,
-  [ProviderDriverKind.make("claudeAgent")]: ClaudeAI,
-  [ProviderDriverKind.make("antigravity")]: AntigravityIcon,
+// Monochrome loucode marks; drivers without one keep their package icon or initials.
+const PROVIDER_MARK_BY_PROVIDER: Partial<Record<ProviderDriverKind, ProviderMarkName>> = {
+  [ProviderDriverKind.make("codex")]: "openai",
+  [ProviderDriverKind.make("claudeAgent")]: "claude",
+  [ProviderDriverKind.make("antigravity")]: "antigravity",
+  [ProviderDriverKind.make("cursor")]: "cursor-ai",
+  [ProviderDriverKind.make("grok")]: "grok",
+  [ProviderDriverKind.make("opencode")]: "opencode",
+  [ProviderDriverKind.make("kiro")]: "kiro",
   // Text generators, by the service they reach (see textGeneratorBrand).
-  [ProviderDriverKind.make("openai")]: OpenAI,
-  [ProviderDriverKind.make("anthropic")]: AnthropicIcon,
-  [ProviderDriverKind.make("openrouter")]: OpenRouterIcon,
-  [ProviderDriverKind.make("ollama")]: OllamaIcon,
+  [ProviderDriverKind.make("openai")]: "openai",
+  [ProviderDriverKind.make("anthropic")]: "anthropic",
+  [ProviderDriverKind.make("openrouter")]: "openrouter",
+  [ProviderDriverKind.make("ollama")]: "ollama",
 };
 
 const PROVIDER_TEXT_COLOR_BY_PROVIDER: Partial<Record<ProviderDriverKind, string>> = {
@@ -100,7 +97,7 @@ export const ProviderInstanceIcon = memo(function ProviderInstanceIcon(props: {
   badgeClassName?: string;
   indicatorBackground?: string;
 }) {
-  const Icon = PROVIDER_ICON_BY_PROVIDER[props.driverKind] ?? null;
+  const markName = PROVIDER_MARK_BY_PROVIDER[props.driverKind];
   const packageIcon = providerClients.get(props.driverKind)?.icon;
   const indicatorBackground = props.indicatorBackground ?? "var(--card)";
   const accentColor = normalizeProviderAccentColor(props.accentColor);
@@ -156,17 +153,21 @@ export const ProviderInstanceIcon = memo(function ProviderInstanceIcon(props: {
             )}
             style={{ borderColor: indicatorBackground }}
           >
-            <OpenAI className="size-2" />
+            <ProviderMark name="openai" className="size-2" />
           </span>
         </span>
+      ) : markName ? (
+        <ProviderMark
+          name={markName}
+          className={cn("size-5 shrink-0", iconClassName)}
+          aria-hidden
+        />
       ) : packageIcon ? (
         <ProviderPackageIcon
           icon={packageIcon}
           className={cn("size-5 shrink-0", iconClassName)}
           aria-hidden
         />
-      ) : Icon ? (
-        <Icon className={cn("size-5 shrink-0", iconClassName)} aria-hidden />
       ) : (
         <span className={cn("text-3xs font-semibold leading-none", iconClassName)}>
           {providerInstanceInitials(props.displayName)}

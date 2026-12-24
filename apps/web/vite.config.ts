@@ -323,12 +323,23 @@ export default defineConfig(() => {
     },
     resolve: {
       tsconfigPaths: true,
-      alias: {
-        "@betteroffice/fonts-cjk": new URL(
-          "./src/components/files/office/fonts-cjk.ts",
-          import.meta.url,
-        ).pathname,
-      },
+      alias: [
+        {
+          find: "@betteroffice/fonts-cjk",
+          replacement: new URL("./src/components/files/office/fonts-cjk.ts", import.meta.url)
+            .pathname,
+        },
+        // Lucide imports draw Solar glyphs; exact matches only, so subpaths reach the real packages.
+        {
+          find: /^lucide-react$/,
+          replacement: new URL("./src/design/icons/lucide-compat.ts", import.meta.url).pathname,
+        },
+        {
+          find: /^lucide$/,
+          replacement: new URL("./src/design/icons/lucide-data-compat.ts", import.meta.url)
+            .pathname,
+        },
+      ],
       dedupe: ["react", "react-dom"],
     },
     experimental: {

@@ -1,7 +1,7 @@
-/* oxlint-disable eslint/no-restricted-imports -- Resolves saved project icons by name, so it needs the whole set. */
 // Import lazily: one chunk avoids lucide-react/dynamic emitting about 1,900 icon chunks.
-import * as Lucide from "lucide-react";
-import type { LucideIcon } from "lucide-react";
+// Project icons are picked from the whole lucide set, so bypass the Solar compat alias.
+import * as Lucide from "lucide-react/dist/esm/lucide-react.js";
+import type { LucideIcon } from "lucide-react/dist/esm/lucide-react.js";
 
 const iconComponents = new Set<unknown>(Object.values(Lucide.icons));
 const lucideExports: Record<string, unknown> = Lucide;

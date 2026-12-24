@@ -9,7 +9,10 @@
     "jsx": "react-jsx",
     "lib": ["ES2023", "ESNext.Disposable", "DOM", "DOM.Iterable"],
     "paths": {
-      "~/*": ["./src/*"]
+      "~/*": ["./src/*"],
+      // Exact matches only: lucide icons draw Solar glyphs (src/design/icons), subpaths stay real.
+      "lucide-react": ["./src/design/icons/lucide-compat.ts"],
+      "lucide": ["./src/design/icons/lucide-data-compat.ts"]
     },
     "plugins": [
       {
@@ -33,6 +36,7 @@
     "test",
     "scripts/verify-built-boot.ts",
     "scripts/warm-dep-cache.ts",
+    "scripts/generate-solar-icons.ts",
     "../../scripts/lib/public-config.ts",
     "../../scripts/lib/third-party-licenses.ts"
   ]
