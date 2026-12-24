@@ -30,6 +30,26 @@
     "./history": {
       "types": "./src/history.ts",
       "import": "./src/history.ts"
+    },
+    "./cascade": {
+      "types": "./src/cascade.ts",
+      "import": "./src/cascade.ts"
+    },
+    "./breakpoints": {
+      "types": "./src/breakpoints.ts",
+      "import": "./src/breakpoints.ts"
+    },
+    "./edits": {
+      "types": "./src/edits.ts",
+      "import": "./src/edits.ts"
+    },
+    "./textEdit": {
+      "types": "./src/textEdit.ts",
+      "import": "./src/textEdit.ts"
+    },
+    "./inspector": {
+      "types": "./src/inspector.ts",
+      "import": "./src/inspector.ts"
     }
   },
   "scripts": {

@@ -150,6 +150,15 @@ export function findElement(root: ElementNode, id: string): ElementNode | undefi
   return found;
 }
 
+export function findParent(root: ElementNode, id: string): ElementNode | undefined {
+  let found: ElementNode | undefined;
+  walkElements(root, (element, parent) => {
+    if (found) return false;
+    if (element.id === id) found = parent ?? undefined;
+  });
+  return found;
+}
+
 /** Token names a CSS value refers to: `var(--surface, #fff)` → `["--surface"]`. */
 export function tokenRefs(value: string): ReadonlyArray<string> {
   return [...value.matchAll(/var\(\s*(--[A-Za-z0-9_-]+)/g)].map((match) => match[1]!);
