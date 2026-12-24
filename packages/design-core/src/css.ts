@@ -182,6 +182,13 @@ const emitDeclarations = (declarations: ReadonlyArray<Declaration>, depth: numbe
     (declaration) => `${indent(depth)}${declaration.property}: ${declaration.value};`,
   );
 
+export interface NodeRuleOptions {
+  /** Names the container that breakpoints query, so a node's own container can't capture them. */
+  readonly containerName?: string;
+  /** Each state also matches when this attribute lists it: `&:hover, &[attr~="hover"]`. */
+  readonly forceStateAttribute?: string;
+}
+
 /**
  * One node's rule in canonical form, or null when it has no styles. The canvas emits
  * `@container` breakpoints; play mode and export emit `@media` (ADR 0007).
@@ -190,7 +197,16 @@ export function emitNodeRule(
   id: string,
   style: NodeStyle,
   query: BreakpointQuery = "container",
+  options: NodeRuleOptions = {},
 ): string | null {
+  const queryPrefix =
+    query === "container" && options.containerName
+      ? `@container ${options.containerName}`
+      : `@${query}`;
+  const stateSelector = (state: DesignStyleState) =>
+    options.forceStateAttribute
+      ? `&:${state}, &[${options.forceStateAttribute}~="${state}"]`
+      : `&:${state}`;
   const blocks = style.blocks
     .filter((block) => block.declarations.length > 0)
     .toSorted(compareBlocks);
@@ -200,14 +216,14 @@ export function emitNodeRule(
   for (const block of blocks) {
     if (block.breakpoint !== openBreakpoint) {
       if (openBreakpoint !== null) lines.push(`${indent(1)}}`);
-      lines.push(`${indent(1)}@${query} (min-width: ${block.breakpoint}px) {`);
+      lines.push(`${indent(1)}${queryPrefix} (min-width: ${block.breakpoint}px) {`);
       openBreakpoint = block.breakpoint;
     }
     const depth = openBreakpoint === null ? 1 : 2;
     if (block.state === null) {
       lines.push(...emitDeclarations(block.declarations, depth));
     } else {
-      lines.push(`${indent(depth)}&:${block.state} {`);
+      lines.push(`${indent(depth)}${stateSelector(block.state)} {`);
       lines.push(...emitDeclarations(block.declarations, depth + 1));
       lines.push(`${indent(depth)}}`);
     }

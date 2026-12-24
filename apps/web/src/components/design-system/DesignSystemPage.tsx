@@ -32,6 +32,7 @@ import {
 } from "lucide-react";
 import { Fragment, type ReactNode, useState } from "react";
 
+import { DesignCanvasShowcase } from "../../design/canvas/DesignCanvasShowcase";
 import { ProviderMark } from "../../design/icons/ProviderMark";
 import { DecisionsSection } from "./DesignSystemDecisions";
 import { MoreComponentsSection } from "./DesignSystemMoreComponents";
@@ -243,6 +244,7 @@ export function DesignSystemPage() {
         <FeedbackSection />
         <WorkLogSection />
         <ComposerSection />
+        <DesignCanvasShowcase />
       </div>
     </ScrollArea>
   );
