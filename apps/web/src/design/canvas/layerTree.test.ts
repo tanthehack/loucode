@@ -82,13 +82,15 @@ describe("selection", () => {
     expect(nextSelection([a, b], a, true)).toEqual([b]);
   });
 
-  it("outlines the last picked node on the canvas, a frame standing for its root", () => {
+  it("outlines every picked node on the canvas, a frame standing for its root", () => {
     const docs = (frameId: string) => (frameId === "welcome" ? doc : null);
     const hero = { frameId: "welcome", nodeId: "hero" };
     const root = { frameId: "welcome", nodeId: "page" };
-    expect(canvasSelectionFor([root, hero], docs)).toEqual({ frameId: "welcome", nodeId: "hero" });
-    expect(canvasSelectionFor([hero, root], docs)).toEqual({ frameId: "welcome", nodeId: null });
-    expect(canvasSelectionFor([], docs)).toBeNull();
+    expect(canvasSelectionFor([root, hero], docs)).toEqual([
+      { frameId: "welcome", nodeId: null },
+      { frameId: "welcome", nodeId: "hero" },
+    ]);
+    expect(canvasSelectionFor([], docs)).toEqual([]);
     expect(nodeRefFromCanvas({ frameId: "welcome", nodeId: null }, docs)).toEqual(root);
     expect(nodeRefFromCanvas({ frameId: "welcome", nodeId: "cta" }, docs)).toEqual({
       frameId: "welcome",

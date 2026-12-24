@@ -3,14 +3,16 @@ import type { FrameDoc } from "@t3tools/design-core/model";
 import type { PageFile } from "@t3tools/design-core/pageFile";
 import { useEffect, useRef } from "react";
 
-import type { DesignCanvasHandle } from "./CanvasController";
+import type { DesignCanvasEdit, DesignCanvasHandle } from "./CanvasController";
+import type { DesignFrameEdit } from "./canvasGestures";
 import type { DesignCanvasPage, LoadedFrame } from "./canvasStore";
 import { DesignCanvas, type DesignCanvasFrame } from "./DesignCanvas";
-import { isSameSelection, type CanvasSelection } from "./selection";
+import { isSameSelectionList, type CanvasSelection } from "./selection";
 import {
   canvasSelectionFor,
   nodeRefFromCanvas,
   useDesignSelectionStore,
+  type DesignNodeRef,
   type DesignSelectionState,
 } from "./selectionStore";
 
@@ -20,6 +22,12 @@ export interface DesignCanvasMountProps {
   readonly loaded: Readonly<Record<string, LoadedFrame>>;
   /** The project's token values; keep the object stable while they don't change. */
   readonly tokens: { readonly [name: string]: string };
+  /** Edits from canvas gestures and keys; the canvas is read-only without it. */
+  readonly onEdit?: (edit: DesignCanvasEdit) => void;
+  readonly onPreview?: (frameId: DesignFrameId, doc: FrameDoc | null) => void;
+  /** Frame moves and resizes, for page.json. */
+  readonly onFrameEdit?: (edit: DesignFrameEdit) => void;
+  readonly onTargetWidthChange?: (width: number) => void;
 }
 
 const canvasEntries = new WeakMap<LoadedFrame, DesignCanvasFrame>();
@@ -32,11 +40,13 @@ const canvasEntry = (loaded: LoadedFrame): DesignCanvasFrame => {
   return entry;
 };
 
+const NO_SELECTION: ReadonlyArray<CanvasSelection> = [];
+
 const selectionOnPage = (
   state: Pick<DesignSelectionState, "pageId" | "nodes">,
   pageId: DesignPageId,
   docs: (frameId: DesignFrameId) => FrameDoc | null,
-) => (state.pageId === pageId ? canvasSelectionFor(state.nodes, docs) : null);
+) => (state.pageId === pageId ? canvasSelectionFor(state.nodes, docs) : NO_SELECTION);
 
 /** The middle of the place: the current page drawn by the canvas renderer. */
 export function CanvasSlot(props: DesignCanvasMountProps | { readonly page: null }) {
@@ -50,8 +60,17 @@ export function CanvasSlot(props: DesignCanvasMountProps | { readonly page: null
   return <PageCanvas {...(props as DesignCanvasMountProps)} />;
 }
 
-function PageCanvas({ page, loaded, tokens }: DesignCanvasMountProps) {
+function PageCanvas({
+  page,
+  loaded,
+  tokens,
+  onEdit,
+  onPreview,
+  onFrameEdit,
+  onTargetWidthChange,
+}: DesignCanvasMountProps) {
   const canvas = useRef<DesignCanvasHandle>(null);
+  const target = useDesignSelectionStore((state) => state.target);
   const pageId: DesignPageId = page.pageId;
   const pageFile: PageFile = {
     version: 1,
@@ -69,12 +88,15 @@ function PageCanvas({ page, loaded, tokens }: DesignCanvasMountProps) {
   for (const [frameId, entry] of Object.entries(loaded)) frames.set(frameId, canvasEntry(entry));
   const docs = (frameId: DesignFrameId): FrameDoc | null => loaded[frameId]?.doc ?? null;
 
-  // The place's store is the one selection; the canvas outlines one node of it.
-  const onSelectionChange = (selection: CanvasSelection | null) => {
+  // The place's store is the one selection; the canvas draws and edits all of it.
+  const onSelectionChange = (selection: ReadonlyArray<CanvasSelection>) => {
     const store = useDesignSelectionStore.getState();
-    if (isSameSelection(selection, selectionOnPage(store, pageId, docs))) return;
-    const ref = selection ? nodeRefFromCanvas(selection, docs) : null;
-    if (ref) store.select(pageId, ref);
+    if (isSameSelectionList(selection, selectionOnPage(store, pageId, docs))) return;
+    const refs = selection.flatMap((entry): DesignNodeRef[] => {
+      const ref = nodeRefFromCanvas(entry, docs);
+      return ref ? [ref] : [];
+    });
+    if (refs.length > 0) store.setNodes(pageId, refs);
     else store.clear();
   };
 
@@ -96,6 +118,11 @@ function PageCanvas({ page, loaded, tokens }: DesignCanvasMountProps) {
         frames={frames}
         tokens={tokens}
         onSelectionChange={onSelectionChange}
+        editTarget={target}
+        {...(onEdit ? { onEdit } : {})}
+        {...(onPreview ? { onPreview } : {})}
+        {...(onFrameEdit ? { onFrameEdit } : {})}
+        {...(onTargetWidthChange ? { onTargetWidthChange } : {})}
       />
     </div>
   );

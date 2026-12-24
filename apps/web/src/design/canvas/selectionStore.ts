@@ -115,18 +115,15 @@ export function selectionForAgent(
 
 type FrameDocs = (frameId: DesignFrameId) => FrameDoc | null;
 
-/**
- * The one node the canvas outlines for the selection: the last one picked. A frame's root is
- * the frame, as the layer tree shows it.
- */
+/** The selection as the canvas draws it: a frame's root is the frame, as the layer tree shows it. */
 export function canvasSelectionFor(
   nodes: ReadonlyArray<DesignNodeRef>,
   docs: FrameDocs,
-): CanvasSelection | null {
-  const last = nodes.at(-1);
-  if (!last) return null;
-  const root = docs(last.frameId)?.root.id;
-  return { frameId: last.frameId, nodeId: last.nodeId === root ? null : last.nodeId };
+): ReadonlyArray<CanvasSelection> {
+  return nodes.map((ref) => ({
+    frameId: ref.frameId,
+    nodeId: ref.nodeId === docs(ref.frameId)?.root.id ? null : ref.nodeId,
+  }));
 }
 
 /** What a click on the canvas selects: a node, or a frame as its root element. */

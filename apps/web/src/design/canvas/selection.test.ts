@@ -2,7 +2,7 @@ import { parseFrameFile } from "@t3tools/design-core/frameFile";
 import * as Result from "effect/Result";
 import { describe, expect, it } from "vite-plus/test";
 
-import { describeSelection, hitFromPath, pruneSelection } from "./selection";
+import { describeSelection, pointerTarget, pruneSelection } from "./selection";
 
 const element = (attributes: Record<string, string>) => ({
   getAttribute: (name: string) => attributes[name] ?? null,
@@ -10,6 +10,7 @@ const element = (attributes: Record<string, string>) => ({
 const shadowRoot = {};
 const viewport = element({ "data-canvas-viewport": "" });
 const host = element({ "data-canvas-frame": "welcome" });
+const view = element({ "data-canvas-frame": "welcome", "data-canvas-view": "768" });
 
 const doc = Result.getOrThrow(
   parseFrameFile(`<style></style>
@@ -24,28 +25,53 @@ const docs = new Map([
   ["loading", null],
 ]);
 
-describe("hitFromPath", () => {
+describe("pointerTarget", () => {
+  const node = (nodeId: string | null, at: number | null = null) => ({
+    kind: "node",
+    frameId: "welcome",
+    view: at,
+    nodeId,
+  });
   it.each([
     [
       "the nearest node inside the frame",
       [element({ "data-id": "em" }), element({ "data-id": "title" }), shadowRoot, host, viewport],
-      { frameId: "welcome", nodeId: "em" },
+      node("em"),
     ],
     [
       "the svg for a shape inside it, which has no id",
       [element({}), element({ "data-id": "icon" }), shadowRoot, host, viewport],
-      { frameId: "welcome", nodeId: "icon" },
+      node("icon"),
+    ],
+    [
+      "the live width a node was hit in",
+      [element({ "data-id": "title" }), shadowRoot, view, viewport],
+      node("title", 768),
     ],
     [
       "the frame for its label",
       [element({}), element({ "data-canvas-frame-label": "welcome" }), viewport],
-      { frameId: "welcome", nodeId: null },
+      { kind: "label", frameId: "welcome", view: null },
     ],
-    ["the frame for its empty host", [host, viewport], { frameId: "welcome", nodeId: null }],
+    [
+      "a resize handle",
+      [element({ "data-canvas-handle": "se" }), element({}), viewport],
+      { kind: "handle", handle: "se" },
+    ],
+    [
+      "a control on a label, before the label",
+      [
+        element({ "data-canvas-control": "" }),
+        element({ "data-canvas-frame-label": "welcome" }),
+        viewport,
+      ],
+      { kind: "control" },
+    ],
+    ["the frame for its empty host", [host, viewport], node(null)],
     ["nothing on the empty canvas", [viewport, element({ "data-id": "app" })], null],
     ["nothing outside the canvas", [element({ "data-id": "app" })], null],
   ])("finds %s", (_, path, expected) => {
-    expect(hitFromPath(path)).toEqual(expected);
+    expect(pointerTarget(path)).toEqual(expected);
   });
 });
 
@@ -73,7 +99,9 @@ describe("pruneSelection", () => {
 
 describe("describeSelection", () => {
   it("reports the node with its collapsed text, edits landing on Base", () => {
-    expect(describeSelection({ frameId: "welcome", nodeId: "title" }, "onboarding", docs)).toEqual({
+    expect(
+      describeSelection([{ frameId: "welcome", nodeId: "title" }], "onboarding", docs),
+    ).toEqual({
       pageId: "onboarding",
       nodes: [{ frameId: "welcome", nodeId: "title", tag: "h1", text: "Plan your week" }],
       target: {},
@@ -82,9 +110,9 @@ describe("describeSelection", () => {
 
   it("reports a selected frame as its root node, and nothing for an empty selection", () => {
     expect(
-      describeSelection({ frameId: "welcome", nodeId: null }, "onboarding", docs).nodes[0],
+      describeSelection([{ frameId: "welcome", nodeId: null }], "onboarding", docs).nodes[0],
     ).toMatchObject({ nodeId: "root", tag: "main" });
-    expect(describeSelection(null, "onboarding", docs)).toEqual({
+    expect(describeSelection([], "onboarding", docs)).toEqual({
       pageId: "onboarding",
       nodes: [],
       target: {},

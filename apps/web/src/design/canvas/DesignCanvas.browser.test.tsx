@@ -64,15 +64,50 @@ describe("DesignCanvas", () => {
     expect(node(screen.container, "welcome", "title").textContent).toBe("Rest");
   });
 
-  it("selects the clicked node and clears on Escape", async () => {
+  it("selects at the top level, steps in on double-click and out on Escape", async () => {
     const onSelectionChange = vi.fn();
     await using screen = await render(canvas({ onSelectionChange }), {
       container: sizedContainer(),
     });
     await userEvent.click(screen.getByText("Plan your week"));
-    expect(onSelectionChange).toHaveBeenLastCalledWith({ frameId: "welcome", nodeId: "title" });
+    expect(onSelectionChange).toHaveBeenLastCalledWith([{ frameId: "welcome", nodeId: "copy" }]);
+    await userEvent.dblClick(screen.getByText("Plan your week"));
+    expect(onSelectionChange).toHaveBeenLastCalledWith([{ frameId: "welcome", nodeId: "title" }]);
     await userEvent.keyboard("{Escape}");
-    expect(onSelectionChange).toHaveBeenLastCalledWith(null);
+    expect(onSelectionChange).toHaveBeenLastCalledWith([{ frameId: "welcome", nodeId: "copy" }]);
+    await userEvent.keyboard("{Escape}{Escape}");
+    expect(onSelectionChange).toHaveBeenLastCalledWith([]);
+  });
+
+  it("drags a node above its sibling and commits one grouped edit on release", async () => {
+    const onEdit = vi.fn();
+    await using screen = await render(canvas({ onEdit }), { container: sizedContainer() });
+    const viewport = screen.container.querySelector<HTMLElement>("[data-canvas-viewport]")!;
+    using _capture = vi.spyOn(viewport, "setPointerCapture").mockImplementation(() => {});
+    const cta = node(screen.container, "welcome", "cta").getBoundingClientRect();
+    const copy = node(screen.container, "welcome", "copy").getBoundingClientRect();
+    const pointer = { pointerId: 1, button: 0, buttons: 1, bubbles: true, composed: true };
+    node(screen.container, "welcome", "cta").dispatchEvent(
+      new PointerEvent("pointerdown", { ...pointer, clientX: cta.x + 4, clientY: cta.y + 4 }),
+    );
+    // Just inside the top of the copy block: beside it, not into it.
+    const drop = { clientX: copy.x + copy.width / 2, clientY: copy.y + 2 };
+    viewport.dispatchEvent(new PointerEvent("pointermove", { ...pointer, ...drop }));
+    viewport.dispatchEvent(
+      new PointerEvent("pointermove", { ...pointer, ...drop, clientX: drop.clientX + 1 }),
+    );
+    expect(onEdit).not.toHaveBeenCalled();
+    viewport.dispatchEvent(new PointerEvent("pointerup", { ...pointer, ...drop, buttons: 0 }));
+
+    expect(onEdit).toHaveBeenCalledTimes(1);
+    const edit = onEdit.mock.calls[0]![0];
+    expect(edit).toMatchObject({ frameId: "welcome", groupId: expect.stringMatching(/^drag:/) });
+    const moved = Result.getOrThrow(
+      applyFrameOps(FIXTURE_FRAMES.get("welcome")!.doc, edit.ops),
+    ).doc!;
+    expect(
+      moved.root.children.flatMap((child) => (child.kind === "element" ? [child.id] : [])),
+    ).toEqual(["cta", "copy"]);
   });
 
   it("mounts a frame for capture at another width with states forced", async () => {
