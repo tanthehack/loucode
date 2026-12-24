@@ -18,6 +18,10 @@
     "./relay": {
       "types": "./src/relay.ts",
       "import": "./src/relay.ts"
+    },
+    "./designCanvas": {
+      "types": "./src/designCanvas.ts",
+      "import": "./src/designCanvas.ts"
     }
   },
   "scripts": {
