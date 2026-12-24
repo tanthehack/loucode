@@ -60,7 +60,7 @@ it. app.t3.codes and other connections do not use them.
 Select a published theme in **Settings → Appearance** to follow its palette as the server updates
 it. **Duplicate** makes an independent copy you can edit. A saved custom theme with the same ID
 takes precedence. If the server stops publishing the selected theme, T3 Code falls back to its
-standard theme.
+default theme.
 
 Run this on the server to set a default and switch connected clients to it:
 

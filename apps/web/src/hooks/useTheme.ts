@@ -10,6 +10,7 @@ import {
   canonicalThemePreference,
   isKnownThemePreference,
   getThemePreferenceMode,
+  LOUCODE_THEME,
   getThemePreviewAppearance,
   parseThemeHalves,
   readStoredBlackChrome,
@@ -57,12 +58,14 @@ export const APPEARANCE_CHOICES: ReadonlyArray<{ choice: AppearanceChoice; label
 
 const STORAGE_KEY = "t3code:theme";
 const MEDIA_QUERY = "(prefers-color-scheme: dark)";
+// With nothing stored, or a stored theme that no longer exists, the app wears loucode.
+// index.html's boot script mirrors this default.
 const DEFAULT_THEME_SNAPSHOT: ThemeSnapshot = {
-  theme: "system",
-  resolvedTheme: "light",
+  theme: LOUCODE_THEME.id,
+  resolvedTheme: "dark",
   systemDark: false,
-  followSystem: true,
-  appearanceMode: "system",
+  followSystem: false,
+  appearanceMode: "dark",
   themeHalves: null,
   blackChrome: false,
 };

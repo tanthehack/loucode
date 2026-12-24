@@ -1,5 +1,10 @@
 export const BUILT_IN_THEME_IDS = ["t3-chat", "grove", "ocean", "ember", "iris"] as const;
 
+/** The loucode theme is web and desktop only (and their default); mobile keeps its own palettes. */
+const LOUCODE_THEME_ID = "loucode";
+
+export const WEB_BUILT_IN_THEME_IDS = [LOUCODE_THEME_ID, ...BUILT_IN_THEME_IDS] as const;
+
 export const MOBILE_DEFAULT_THEME_ID = "t3-code";
 
 export const MOBILE_THEME_IDS = [MOBILE_DEFAULT_THEME_ID, ...BUILT_IN_THEME_IDS] as const;
@@ -9,7 +14,7 @@ export const RESERVED_THEME_IDS: ReadonlySet<string> = new Set([
   "system",
   "light",
   "dark",
-  ...BUILT_IN_THEME_IDS,
+  ...WEB_BUILT_IN_THEME_IDS,
   "t3-chat-dark",
   "t3-grove",
   "t3-ocean",
@@ -908,12 +913,89 @@ export const IRIS_THEME: ThemeDefinition = {
   sidebarArtwork: true,
 };
 
+// Values from the Paper "loucode" design system tokens. Dark only. index.css
+// (html[data-theme-id="loucode"]) flattens the recipes to these fill steps and
+// adds the agent, attention, selection and state colors.
+export const LOUCODE_THEME: ThemeDefinition = {
+  id: LOUCODE_THEME_ID,
+  label: "Loucode",
+  appearance: "dark",
+  colors: {
+    canvas: "#1c1c1c",
+    chrome: "#1c1c1c",
+    toolbar: "#1c1c1c",
+    toolbarForeground: "#c8c8c8",
+    toolbarBorder: "rgb(255 255 255 / 8%)",
+    toolbarControl: "#1c1c1c",
+    toolbarControlForeground: "#c8c8c8",
+    toolbarControlHover: "rgb(255 255 255 / 5%)",
+    surface: "#222222",
+    surfaceRaised: "#2a2a2a",
+    surfaceOverlay: "#323232",
+    text: "#c8c8c8",
+    textMuted: "#999999",
+    border: "rgb(255 255 255 / 8%)",
+    input: "rgb(255 255 255 / 13%)",
+    focus: "#2f8cff",
+    accent: "#2f8cff",
+    accentForeground: "#ffffff",
+    secondary: "#323232",
+    secondaryForeground: "#f2f2f2",
+    muted: "rgb(255 255 255 / 5%)",
+    mutedForeground: "#999999",
+    placeholder: "#999999",
+    secondaryLabel: "#999999",
+    iconMuted: "#999999",
+    error: "#f26d6d",
+    errorForeground: "#f26d6d",
+    errorSurface: "rgb(242 109 109 / 16%)",
+    warning: "#f0a43a",
+    warningForeground: "#f0a43a",
+    warningSurface: "rgb(240 164 58 / 16%)",
+    update: "#f2f2f2",
+    updateForeground: "#f2f2f2",
+    updateSurface: "rgb(255 255 255 / 8%)",
+    accentSurface: "rgb(255 255 255 / 5%)",
+    accentSurfaceForeground: "#f2f2f2",
+    messageSurface: "#2a2a2a",
+    messageForeground: "#f2f2f2",
+    messageAction: "#f2f2f2",
+    messageActionForeground: "#191919",
+    messageActionHover: "#ffffff",
+    codeBackground: "#222222",
+    codeForeground: "#c8c8c8",
+    searchMatchBackground: "#664c26",
+    searchMatchForeground: "#f2f2f2",
+    searchMatchActiveBackground: "#f0a43a",
+    searchMatchActiveForeground: "#191919",
+    sidebar: "#161616",
+    sidebarForeground: "#c8c8c8",
+    sidebarMutedForeground: "#999999",
+    sidebarControlSurface: "rgb(255 255 255 / 5%)",
+    sidebarRowHover: "rgb(255 255 255 / 5%)",
+    sidebarRowActive: "rgb(255 255 255 / 8%)",
+    sidebarRowSelected: "rgb(255 255 255 / 8%)",
+    sidebarBorder: "rgb(255 255 255 / 8%)",
+    terminalBackground: "#1c1c1c",
+    terminalForeground: "#c8c8c8",
+    terminalCursor: "#f2f2f2",
+    terminalSelection: "#3d3d3d",
+    terminalScrollbar: "#3d3d3d",
+    terminalScrollbarHover: "#474747",
+  },
+};
+
 export const BUILT_IN_THEMES: ReadonlyArray<ThemeDefinition> = [
   T3_CHAT_THEME,
   GROVE_THEME,
   OCEAN_THEME,
   EMBER_THEME,
   IRIS_THEME,
+];
+
+export const WEB_BUILT_IN_THEMES: ReadonlyArray<ThemeDefinition> = [
+  LOUCODE_THEME,
+  ...BUILT_IN_THEMES,
 ];
 
 export function getThemeColorsForAppearance(

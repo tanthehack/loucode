@@ -55,6 +55,13 @@
         // splash's background is the sidebar role, the window color the
         // runtime paints around the inset pane.
         const BUILT_IN_THEME_PALETTES = {
+          loucode: {
+            dark: {
+              background: "#161616",
+              foreground: "#c8c8c8",
+              accent: "#2f8cff",
+            },
+          },
           "t3-chat": {
             light: {
               background: "oklch(0.928886 0.031178 322.592)",
@@ -122,10 +129,14 @@
             Object.keys(palettes),
           ]),
         );
+        // The runtime's default (useTheme's DEFAULT_THEME_SNAPSHOT): nothing stored, or a
+        // stored theme that no longer exists, wears it.
+        const DEFAULT_THEME_ID = "loucode";
         const RESERVED_THEME_IDS = [
           "system",
           "light",
           "dark",
+          "loucode",
           "t3-chat",
           "grove",
           "ocean",
@@ -216,27 +227,39 @@
             "t3-ember": "ember",
             "t3-iris": "iris",
           };
-          const isLegacyT3ChatDark = storedTheme === "t3-chat-dark";
-          const themeId =
+          const themeModesOf = (id) => {
+            const builtInModes = BUILT_IN_THEME_MODES[id] ?? null;
+            const custom = builtInModes ? null : findCustomTheme(id);
+            const modes =
+              builtInModes ??
+              (custom
+                ? ["light", "dark"].filter(
+                    (mode) => mode === custom.appearance || custom.variants?.[mode],
+                  )
+                : null);
+            return { modes, custom };
+          };
+          const storedThemeId =
             storedTheme === null ? "" : (LEGACY_THEME_IDS[storedTheme] ?? storedTheme);
-          const legacyMode = isLegacyT3ChatDark ? "dark" : null;
-          const builtInModes = BUILT_IN_THEME_MODES[themeId] ?? null;
-          const customTheme = builtInModes ? null : findCustomTheme(themeId);
-          const themeModes =
-            builtInModes ??
-            (customTheme
-              ? ["light", "dark"].filter(
-                  (mode) => mode === customTheme.appearance || customTheme.variants?.[mode],
-                )
-              : null);
-          const isKnownTheme =
+          const storedThemeModes = themeModesOf(storedThemeId);
+          const storedThemeIsKnown =
             storedTheme === "light" ||
             storedTheme === "dark" ||
             storedTheme === "system" ||
-            themeModes !== null;
-          const theme = isKnownTheme && storedTheme ? storedTheme : "system";
-          const isThemed = isKnownTheme && themeModes !== null;
-          const baseAppearance = customTheme ? customTheme.appearance : "light";
+            storedThemeModes.modes !== null;
+          const theme = storedThemeIsKnown ? storedTheme : DEFAULT_THEME_ID;
+          const themeId = storedThemeIsKnown ? storedThemeId : DEFAULT_THEME_ID;
+          const legacyMode = theme === "t3-chat-dark" ? "dark" : null;
+          const { modes: themeModes, custom: customTheme } = storedThemeIsKnown
+            ? storedThemeModes
+            : themeModesOf(DEFAULT_THEME_ID);
+          const isThemed = themeModes !== null;
+          // A single-appearance built-in (loucode) is based on its only mode.
+          const baseAppearance = customTheme
+            ? customTheme.appearance
+            : themeModes?.length === 1
+              ? themeModes[0]
+              : "light";
           const systemMode = prefersDark ? "dark" : "light";
           const storedAppearanceMode = window.localStorage.getItem(
             THEME_APPEARANCE_MODE_STORAGE_KEY,
@@ -266,15 +289,7 @@
             const candidate = isRecord(halvesRaw) ? halvesRaw[wantedMode] : null;
             if (typeof candidate === "string") {
               const halfId = LEGACY_THEME_IDS[candidate] ?? candidate;
-              const halfBuiltIn = BUILT_IN_THEME_MODES[halfId] ?? null;
-              const halfCustom = halfBuiltIn ? null : findCustomTheme(halfId);
-              const halfModes =
-                halfBuiltIn ??
-                (halfCustom
-                  ? ["light", "dark"].filter(
-                      (mode) => mode === halfCustom.appearance || halfCustom.variants?.[mode],
-                    )
-                  : null);
+              const { modes: halfModes, custom: halfCustom } = themeModesOf(halfId);
               if (halfModes && halfModes.includes(wantedMode)) {
                 halfThemeId = halfId;
                 halfCustomTheme = halfCustom;
@@ -341,8 +356,10 @@
             delete document.documentElement.dataset.themeId;
           }
           // A resolved half is a selection even when the base theme is gone
-          // (deleting the base leaves the mix pointing at a real theme).
-          const hasSelection = halfThemeId !== null || (isKnownTheme && storedTheme !== null);
+          // (deleting the base leaves the mix pointing at a real theme), and so
+          // is the default theme.
+          const hasSelection =
+            halfThemeId !== null || isThemed || (storedThemeIsKnown && storedTheme !== null);
           if (hasSelection) {
             document.documentElement.dataset.themeSelected = "true";
           } else {
@@ -365,16 +382,17 @@
           }
           setThemeColor(chromeColor);
         } catch {
-          let prefersDark = true;
-          try {
-            prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
-          } catch {}
-          delete document.documentElement.dataset.themeId;
-          delete document.documentElement.dataset.themeSelected;
-          document.documentElement.classList.toggle("dark", prefersDark);
-          const fallbackColor = prefersDark ? DARK_BACKGROUND : LIGHT_BACKGROUND;
-          document.documentElement.style.backgroundColor = fallbackColor;
-          setThemeColor(fallbackColor);
+          // Unreadable storage leaves the runtime on its default theme too.
+          const splash = BUILT_IN_THEME_PALETTES[DEFAULT_THEME_ID].dark;
+          document.documentElement.dataset.themeId = DEFAULT_THEME_ID;
+          document.documentElement.dataset.themeSelected = "true";
+          document.documentElement.classList.toggle("dark", true);
+          document.documentElement.classList.toggle("black-chrome", false);
+          for (const [name, value] of Object.entries(splash)) {
+            document.documentElement.style.setProperty(`--boot-${name}`, value);
+          }
+          document.documentElement.style.backgroundColor = splash.background;
+          setThemeColor(splash.background);
         }
         // The runtime mirrors Settings > Appearance > Style here, so a chosen style paints from
         // the first frame instead of after client settings hydrate.

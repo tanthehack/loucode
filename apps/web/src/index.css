@@ -637,31 +637,32 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   /* The type roles (pen QuGu9): one size and weight each. Sizes come from the
      --type-* variables on :root, which step up on phones. Text color is
      separate: pick a text tier (strong, default, muted, dim). Render them
-     through <Text>. */
+     through <Text>. A theme may restyle a role through the --type-*-leading
+     and --type-*-weight hooks (the loucode theme does). */
   --text-title: var(--type-title);
-  --text-title--line-height: 1.27;
-  --text-title--font-weight: 600;
+  --text-title--line-height: var(--type-title-leading, 1.27);
+  --text-title--font-weight: var(--type-title-weight, 600);
   --text-prompt: var(--type-prompt);
-  --text-prompt--line-height: 1.43;
-  --text-prompt--font-weight: 400;
+  --text-prompt--line-height: var(--type-prompt-leading, 1.43);
+  --text-prompt--font-weight: var(--type-prompt-weight, 400);
   --text-control: 0.8125rem;
-  --text-control--line-height: 1.38;
-  --text-control--font-weight: 500;
+  --text-control--line-height: var(--type-control-leading, 1.38);
+  --text-control--font-weight: var(--type-control-weight, 500);
   --text-label: var(--type-label);
-  --text-label--line-height: 1.38;
-  --text-label--font-weight: 500;
+  --text-label--line-height: var(--type-label-leading, 1.38);
+  --text-label--font-weight: var(--type-label-weight, 500);
   --text-body: var(--type-body);
-  --text-body--line-height: 1.38;
-  --text-body--font-weight: 400;
+  --text-body--line-height: var(--type-body-leading, 1.38);
+  --text-body--font-weight: var(--type-body-weight, 400);
   --text-meta: var(--type-meta);
-  --text-meta--line-height: 1.33;
-  --text-meta--font-weight: 500;
+  --text-meta--line-height: var(--type-meta-leading, 1.33);
+  --text-meta--font-weight: var(--type-meta-weight, 500);
   --text-caption: var(--type-caption);
-  --text-caption--line-height: 1.45;
-  --text-caption--font-weight: 500;
+  --text-caption--line-height: var(--type-caption-leading, 1.45);
+  --text-caption--font-weight: var(--type-caption-weight, 500);
   --text-micro: var(--type-micro);
-  --text-micro--line-height: 1.4;
-  --text-micro--font-weight: 500;
+  --text-micro--line-height: var(--type-micro-leading, 1.4);
+  --text-micro--font-weight: var(--type-micro-weight, 500);
   /* Motion. drawer is the decelerating curve for surfaces that slide or pop in
      (composer context, pills). */
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
@@ -764,6 +765,21 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   --color-sidebar-row-hover: var(--sidebar-row-hover);
   --color-sidebar-row-active: var(--sidebar-row-active);
   --color-sidebar-border: var(--contrast-sidebar-border);
+  /* Signal and state colors (ADR 0033): colour sits on small marks. The
+     loucode theme sets them from Paper; other themes alias existing roles. */
+  --color-agent: var(--agent);
+  --color-agent-subtle: var(--agent-subtle);
+  --color-on-agent: var(--on-agent);
+  --color-attention: var(--attention);
+  --color-danger: var(--danger);
+  --color-selection: var(--selection);
+  --color-focus: var(--focus);
+  --color-selected: var(--selected);
+  --color-hover: var(--hover);
+  --color-pressed: var(--pressed);
+  --color-scrim: var(--scrim);
+  --color-thumb: var(--thumb);
+  --color-field: var(--field);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -780,7 +796,7 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   --radius-row: 6px;
   --radius-item: 7px;
   --radius-control: var(--control-radius);
-  --radius-card: 12px;
+  --radius-card: var(--card-radius, 12px);
   /* Rows painted inside a bordered card: the card radius inside its 1px border. */
   --radius-card-inner: calc(var(--radius-card) - 1px);
   /* Nested fills stay concentric: the container's radius minus the inset. */
@@ -2608,6 +2624,24 @@ html[data-theme-id]:not([data-theme-id=""]):not(.black-chrome) {
   --scrim: #00000099;
 }
 
+/* Signal and state colors (bg-agent, text-attention, bg-selected, ...). The
+   loucode theme sets its own; every other theme aliases the nearest role so
+   the utilities resolve everywhere. */
+:root {
+  --agent: var(--merged);
+  --agent-subtle: var(--merged-tint);
+  --on-agent: #ffffff;
+  --attention: var(--warning);
+  --danger: var(--destructive);
+  --selection: var(--ring);
+  --focus: var(--ring);
+  --selected: var(--selection-subtle);
+  --hover: var(--accent);
+  --pressed: var(--secondary);
+  --thumb: var(--app-scrollbar-thumb);
+  --field: var(--card);
+}
+
 /* The app sidebar sits on the window chrome in the default theme. Both
    sidebar implementations (default and legacy) read these, including the
    portaled mobile sheets and the settings navigation. */
@@ -3104,6 +3138,183 @@ html[data-theme-id] [data-app-sidebar] {
   @variant dark {
     border-color: color-mix(in srgb, var(--contrast-sidebar-foreground) 8%, transparent);
   }
+}
+
+/* The loucode theme (Paper "loucode", ADR 0033): borderless layers that step
+   up by fill, colour only on small marks. LOUCODE_THEME in themePalettes.ts
+   carries the roles; this block flattens the recipes onto the same steps and
+   drops their rims and glows. Paper token -> variable:
+     ground  #161616  --sidebar, --app-chrome-background (window, sidebar)
+     canvas  #1c1c1c  --background (thread pane), --toolbar-background
+     surface #222222  --card, --code-background
+     field   #2a2a2a  --field, --surface-raised (composer), --message-surface, wells
+     raised  #323232  --popover (menus), --secondary, --raised-fill
+     thumb   #3d3d3d  --thumb, raised hover, key caps, switch off, scrollbars
+     hairline 8% --border, --hairline, --divider; border 13% --input
+     text-strong, text, text-muted, text-faint: --strong-foreground,
+       --foreground, --muted-foreground, --dim-foreground
+     primary, on-primary: --primary, --primary-foreground (lit fills)
+   .dark plus the non-empty marker outranks the named-theme dark variant. */
+html.dark[data-theme-id="loucode"]:not([data-theme-id=""]) {
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+  --font-mono: Menlo, ui-monospace, Consolas, "Liberation Mono", monospace;
+
+  --agent: #b06eff;
+  --agent-subtle: rgb(176 110 255 / 16%);
+  --on-agent: #ffffff;
+  --attention: #f0a43a;
+  --success: #4cc38a;
+  --success-foreground: #4cc38a;
+  --success-tint: rgb(76 195 138 / 16%);
+  --danger: #f26d6d;
+  --selection: #2f8cff;
+  --selection-subtle: rgb(47 140 255 / 16%);
+  --focus: var(--selection);
+  --selected: rgb(255 255 255 / 8%);
+  --selection-neutral: var(--selected);
+  --hover: rgb(255 255 255 / 5%);
+  --pressed: rgb(255 255 255 / 9%);
+  --scrim: rgb(0 0 0 / 55%);
+  --thumb: #3d3d3d;
+  --field: #2a2a2a;
+
+  --strong-foreground: #f2f2f2;
+  --dim-foreground: #737373;
+  --sidebar-active-icon: var(--strong-foreground);
+  --sidebar-active-label: var(--strong-foreground);
+  --composer-icon: #999999;
+  --pill-icon: var(--composer-icon);
+  --model-picker-label: #c8c8c8;
+
+  --surface-grain: none;
+  --hairline: rgb(255 255 255 / 8%);
+  --divider: var(--hairline);
+  --detail-separator: var(--hairline);
+  --timeline-working-rule: var(--hairline);
+  --badge-neutral: var(--selected);
+  --skeleton-fill: var(--hover);
+  --app-scrollbar-thumb: var(--thumb);
+  --app-scrollbar-thumb-hover: #474747;
+
+  --raised-fill: linear-gradient(#323232, #323232);
+  --raised-hover-fill: linear-gradient(#3d3d3d, #3d3d3d);
+  --raised-rim: var(--ss-none);
+  --raised-hover-rim: var(--ss-none);
+  --raised-shadow: 0 0 #0000;
+  --raised-hover-shadow: 0 0 #0000;
+  --danger-hover-fill: var(--raised-fill);
+  --danger-hover-rim: var(--ss-none);
+  --lit-fill: linear-gradient(#f2f2f2, #f2f2f2);
+  --lit-hover-fill: linear-gradient(#ffffff, #ffffff);
+  --lit-rim: var(--ss-none);
+  --lit-shadow: 0 0 #0000;
+  --lit-hover-shadow: 0 0 #0000;
+  --destructive-rim: var(--ss-none);
+  --destructive-shadow: 0 0 #0000;
+  --pill-fill: var(--ss-none);
+  --pill-rim: var(--ss-none);
+  --pill-shadow: 0 0 #0000;
+  --well-fill: linear-gradient(#2a2a2a, #2a2a2a);
+  --well-switch-fill: linear-gradient(#3d3d3d, #3d3d3d);
+  --well-rim: var(--ss-none);
+  --well-switch-rim: var(--ss-none);
+  --well-shadow: 0 0 #0000;
+  --popover-rim: var(--ss-none);
+  --card-rim: var(--ss-none);
+  --popover-shadow: 0 12px 32px rgb(0 0 0 / 45%), 0 2px 6px rgb(0 0 0 / 30%);
+  --tooltip-shadow: 0 6px 16px rgb(0 0 0 / 40%);
+  --palette-shadow: 0 24px 64px rgb(0 0 0 / 55%), 0 2px 8px rgb(0 0 0 / 30%);
+  --dialog-shadow: var(--palette-shadow);
+  --tray-fill: linear-gradient(#2a2a2a, #2a2a2a);
+  --tray-stroke: transparent;
+  --tray-shadow: none;
+  --composer-shadow: none;
+  --kbd-fill: linear-gradient(#3d3d3d, #3d3d3d);
+  --kbd-popover-fill: var(--ss-none);
+  --kbd-shadow: 0 0 #0000;
+  --ghost-hover-fill: linear-gradient(var(--hover), var(--hover));
+  --selected-fill: linear-gradient(var(--selected), var(--selected));
+  --selected-soft-fill: var(--ghost-hover-fill);
+  --gloss-on-fill: var(--lit-fill);
+  --gloss-on-highlight: 0 0 #0000;
+  --gloss-thumb-fill: linear-gradient(#191919, #191919);
+  --gloss-off-thumb-fill: linear-gradient(#999999, #999999);
+  --sidebar-row-selected-fill: var(--selected-fill);
+  --sidebar-row-selected-rim: transparent;
+  /* Alerts and tinted chips: a neutral fill, the tone stays on the icon and text. */
+  --error-alert-fill: linear-gradient(var(--field), var(--field));
+  --error-alert-rim: var(--ss-none);
+  --warning-alert-fill: var(--error-alert-fill);
+  --warning-alert-rim: var(--ss-none);
+  --info-alert-fill: var(--error-alert-fill);
+  --info-alert-rim: var(--ss-none);
+  --surface-tint-rim: var(--ss-none);
+
+  --control-radius: 10px;
+  --card-radius: 14px;
+
+  /* Paper's type scale: caption 11/14, compact 12/16, ui 13/18, reading
+     14/21, title 20/26; weights 400, 510, 590. Phones keep their larger sizes. */
+  --type-title-leading: 1.3;
+  --type-title-weight: 590;
+  --type-prompt-leading: 1.5;
+  --type-control-leading: calc(18 / 13);
+  --type-control-weight: 510;
+  --type-label-leading: calc(20 / 14);
+  --type-label-weight: 510;
+  --type-body-leading: 1.5;
+  --type-meta-leading: calc(16 / 12);
+  --type-meta-weight: 400;
+  --type-caption-leading: calc(14 / 11);
+  --type-caption-weight: 400;
+  --type-micro-leading: calc(14 / 11);
+  --type-micro-weight: 510;
+
+  @variant sm {
+    --type-title: 1.25rem;
+    --type-micro: 0.6875rem;
+  }
+
+  & [data-app-sidebar] {
+    --strong-foreground: #f2f2f2;
+    --dim-foreground: #737373;
+    --sidebar-status-done: var(--success);
+    --sidebar-status-input: var(--attention);
+    --sidebar-status-approval: var(--attention);
+    --sidebar-status-working: var(--agent);
+  }
+
+  & [data-composer-send-pill] {
+    --pill-fill: var(--ss-none);
+    --pill-rim: var(--ss-none);
+    --pill-shadow: 0 0 #0000;
+    --pill-foreground: #c8c8c8;
+    --pill-icon: #999999;
+    --error-foreground: #f26d6d;
+  }
+
+  &
+    [data-chat-header]
+    :is([data-slot="button"], [data-slot="menu-trigger"], [data-toolbar-control]) {
+    border-color: transparent;
+  }
+}
+
+/* Design system component fills (components/ui, Paper "Core components"). Tooltips sit on
+   the thumb step and dialogs on the surface step under loucode; other themes keep their
+   popover fill. --thumb-hover is the one step above thumb (switch, checkbox and radio hover). */
+:root {
+  --tooltip-fill: var(--popover);
+  --dialog-fill: var(--popover);
+  --thumb-hover: color-mix(in srgb, var(--thumb), var(--foreground) 8%);
+}
+html.dark[data-theme-id="loucode"]:not([data-theme-id=""]) {
+  --tooltip-fill: var(--thumb);
+  --dialog-fill: var(--card);
+  --thumb-hover: #474747;
+  /* Paper "KeyHint" inverse, on the primary fill. */
+  --kbd-lit-fill: rgb(0 0 0 / 9%);
+  --kbd-lit-foreground: rgb(25 25 25 / 60%);
 }
 
 /* T3 Chat's panel divider is deliberately pink, and its resize affordance

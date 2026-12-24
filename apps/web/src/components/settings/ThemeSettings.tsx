@@ -33,6 +33,7 @@ import {
   EMBER_THEME,
   GROVE_THEME,
   IRIS_THEME,
+  LOUCODE_THEME,
   OCEAN_THEME,
 } from "../../themePalette";
 import {
@@ -63,6 +64,7 @@ import { ThemeWireframe } from "./ThemeWireframe";
 import { useCloseAppModal } from "../sidebar/mainAppLocation";
 
 const MAINTAINER_THEMES: ReadonlyArray<ThemeDefinition> = [
+  LOUCODE_THEME,
   T3_CHAT_THEME,
   GROVE_THEME,
   OCEAN_THEME,
@@ -889,7 +891,11 @@ export function ThemeLibrary({
                 })
               }
               onDownload={() => downloadLibraryTheme(maintainerTheme)}
-              onUse={() => persistTheme(maintainerTheme.id)}
+              onUse={() => {
+                const half = singleAppearanceOf(maintainerTheme);
+                if (half === null) persistTheme(maintainerTheme.id);
+                else assignHalf(half, maintainerTheme.id);
+              }}
               onUseMode={handlePairPick(maintainerTheme.id)}
               theme={card}
             />

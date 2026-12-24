@@ -246,7 +246,7 @@ function PullRequestRowImpl({
       data-pull-request-key={statsKey}
       className={cn(
         "flex items-center rounded-lg [content-visibility:auto] [contain-intrinsic-block-size:61px]",
-        selected ? "bg-selection-subtle" : PAGE_ROW_HOVER_CLASS,
+        selected ? "bg-selected" : PAGE_ROW_HOVER_CLASS,
       )}
     >
       <button
