@@ -24,7 +24,7 @@ const popoverPopupWidthClassName = {
 } as const;
 
 const popoverViewportPaddingClassName = {
-  default: "py-4 [--viewport-inline-padding:--spacing(4)]",
+  default: "py-3 [--viewport-inline-padding:--spacing(3)]",
   compact: "py-2 [--viewport-inline-padding:--spacing(3)]",
   none: "rounded-[calc(var(--radius-card)-1px)] py-0 [--viewport-inline-padding:0px]",
 } as const;
@@ -97,8 +97,9 @@ function PopoverPopup({
             variant !== "panel" && !tooltipStyle && "surface-popover",
             // Electron drag hit-testing ignores z-index; popups over a drag region would swallow hover.
             "[-webkit-app-region:no-drag]",
+            // The tooltip look (Paper "Tooltip"): the thumb fill and bare faint key glyphs.
             tooltipStyle &&
-              "surface-tooltip kbd-in-popover w-fit text-balance rounded-item text-meta",
+              "w-fit text-balance rounded-[8px] bg-(--tooltip-fill) text-meta font-medium text-strong-foreground shadow-(--tooltip-shadow) [--kbd-background:transparent] [--kbd-box-shadow:none] [--kbd-foreground:var(--dim-foreground)]",
             width !== "auto" && ["max-w-[calc(100vw-2rem)]", popoverPopupWidthClassName[width]],
             variant === "panel" &&
               "w-full overflow-visible rounded-none border-0 bg-transparent shadow-none before:hidden [backdrop-filter:none] [-webkit-backdrop-filter:none]",
@@ -111,7 +112,7 @@ function PopoverPopup({
             className={cn(
               "relative size-full max-h-(--available-height) overflow-clip px-(--viewport-inline-padding) has-data-[slot=calendar]:p-2 data-instant:transition-none **:data-current:data-ending-style:opacity-0 **:data-current:data-starting-style:opacity-0 **:data-previous:data-ending-style:opacity-0 **:data-previous:data-starting-style:opacity-0 **:data-current:w-[calc(var(--popup-width)-2*var(--viewport-inline-padding)-2px)] **:data-previous:w-[calc(var(--popup-width)-2*var(--viewport-inline-padding)-2px)] **:data-current:opacity-100 **:data-previous:opacity-100 **:data-current:transition-opacity **:data-previous:transition-opacity motion-reduce:**:transition-none",
               tooltipStyle && padding === "default"
-                ? "py-1 [--viewport-inline-padding:--spacing(2)]"
+                ? "py-[5px] [--viewport-inline-padding:9px]"
                 : popoverViewportPaddingClassName[padding],
               !tooltipStyle && "not-data-transitioning:overflow-y-auto",
               variant === "panel" &&
@@ -134,7 +135,7 @@ function PopoverClose({ ...props }: PopoverPrimitive.Close.Props) {
 function PopoverTitle({ className, ...props }: PopoverPrimitive.Title.Props) {
   return (
     <PopoverPrimitive.Title
-      className={cn("text-label text-strong-foreground leading-none", className)}
+      className={cn("text-meta font-semibold text-strong-foreground leading-none", className)}
       data-slot="popover-title"
       {...props}
     />

@@ -9,25 +9,34 @@ type InputGroupPart = "control" | "inline-start" | "inline-end" | "block-start" 
 const { PartPresenceContext, useParts, usePart } = createPartPresence<InputGroupPart>();
 
 const inputGroupVariants = cva(
-  "kbd-in-control relative inline-flex w-full min-w-0 items-center rounded-[var(--control-radius)] border text-prompt text-foreground has-[textarea]:h-auto data-[parts~=block-end]:h-auto data-[parts~=block-start]:h-auto data-[parts~=block-end]:flex-col data-[parts~=block-start]:flex-col has-[input:disabled,textarea:disabled]:opacity-64 data-[parts~=inline-start]:**:[[data-size=sm]_input]:ps-1.5 data-[parts~=inline-end]:**:[[data-size=sm]_input]:pe-1.5 *:[[data-slot=input-control],[data-slot=textarea-control]]:contents *:[[data-slot=input-control],[data-slot=textarea-control]]:before:hidden data-[parts~=block-start]:**:[input]:h-auto data-[parts~=block-end]:**:[input]:h-auto data-[parts~=inline-start]:**:[input]:ps-2 data-[parts~=inline-end]:**:[input]:pe-2 data-[parts~=block-end]:**:[input]:pt-1.5 data-[parts~=block-start]:**:[input]:pb-1.5 **:[textarea]:min-h-20.5 **:[textarea]:resize-none **:[textarea]:py-[calc(--spacing(3)-1px)] **:[textarea]:max-sm:min-h-23.5 **:[textarea_button]:rounded-[calc(var(--control-radius)-1px)]",
+  "kbd-in-control relative inline-flex w-full min-w-0 items-center rounded-[var(--control-radius)] border text-prompt text-foreground has-[textarea]:h-auto data-[parts~=block-end]:h-auto data-[parts~=block-start]:h-auto data-[parts~=block-end]:flex-col data-[parts~=block-start]:flex-col has-[input:disabled,textarea:disabled]:opacity-40 data-[parts~=inline-start]:**:[[data-size=sm]_input]:ps-1.5 data-[parts~=inline-end]:**:[[data-size=sm]_input]:pe-1.5 *:[[data-slot=input-control],[data-slot=textarea-control]]:contents *:[[data-slot=input-control],[data-slot=textarea-control]]:before:hidden data-[parts~=block-start]:**:[input]:h-auto data-[parts~=block-end]:**:[input]:h-auto data-[parts~=inline-start]:**:[input]:ps-2 data-[parts~=inline-end]:**:[input]:pe-2 data-[parts~=block-end]:**:[input]:pt-1.5 data-[parts~=block-start]:**:[input]:pb-1.5 **:[textarea]:min-h-20.5 **:[textarea]:resize-none **:[textarea]:py-[calc(--spacing(3)-1px)] **:[textarea]:max-sm:min-h-23.5 **:[textarea_button]:rounded-[calc(var(--control-radius)-1px)]",
   {
     defaultVariants: {
       variant: "default",
       size: "default",
+      shape: "control",
     },
     variants: {
+      // Paper "SearchField": control corners in panels, a pill in title bars and command entry.
+      shape: {
+        control: null,
+        pill: "rounded-full",
+      },
       size: {
         default: null,
         lg: "h-9",
+        // Paper comfortable (34): 13px text and a 14px leading icon.
+        comfortable:
+          "h-8.5 text-control font-normal [&_[data-slot=input]]:h-8 [&_[data-slot=input]]:leading-8 [&_[data-slot=input-group-addon]_svg:not([class*='size-'])]:size-3.5",
         sidebar:
           "h-7 text-control font-normal [&_[data-slot=input]]:h-6.5 [&_[data-slot=input]]:leading-6.5 [&_[data-slot=input]]:px-1.5 [&_[data-slot=input-group-addon]]:ps-2",
       },
       variant: {
         default:
-          "surface-well has-[input:focus-visible,textarea:focus-visible]:surface-focus has-[input[aria-invalid=true],textarea[aria-invalid=true]]:surface-invalid has-[input:focus-visible,textarea:focus-visible]:has-[input[aria-invalid=true],textarea[aria-invalid=true]]:surface-invalid-focus",
+          "surface-well hover:[--surface-fill:var(--raised-fill)] has-[input:focus-visible,textarea:focus-visible]:outline-solid has-[input:focus-visible,textarea:focus-visible]:outline-2 has-[input:focus-visible,textarea:focus-visible]:outline-focus has-[input[aria-invalid=true],textarea[aria-invalid=true]]:surface-invalid",
         // A field floating over content (thread find): the popover surface.
         popover:
-          "surface-popover rounded-card has-[input:focus-visible,textarea:focus-visible]:outline-2 has-[input:focus-visible,textarea:focus-visible]:outline-ring",
+          "surface-popover rounded-card has-[input:focus-visible,textarea:focus-visible]:outline-2 has-[input:focus-visible,textarea:focus-visible]:outline-focus",
         // A search field on chrome among ghost icon buttons: chrome-less at rest,
         // the ghost button's hover fill, and the field focus stroke.
         ghost:
@@ -41,6 +50,7 @@ function InputGroup({
   className,
   variant,
   size,
+  shape,
   ...props
 }: React.ComponentProps<"div"> & VariantProps<typeof inputGroupVariants>) {
   // The addons and the control inside, for the styles that depend on them.
@@ -48,7 +58,7 @@ function InputGroup({
   return (
     <PartPresenceContext value={registerPart}>
       <div
-        className={cn(inputGroupVariants({ variant, size }), className)}
+        className={cn(inputGroupVariants({ variant, size, shape }), className)}
         data-parts={parts.length > 0 ? parts.join(" ") : undefined}
         data-slot="input-group"
         role="group"

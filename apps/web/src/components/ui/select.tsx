@@ -11,7 +11,7 @@ import { MENU_ROW_TEXT_CLASS } from "./menu-row-text";
 const Select = SelectPrimitive.Root;
 
 const selectTriggerVariants = cva(
-  "relative pointer-coarse:after:absolute pointer-coarse:after:size-full pointer-coarse:after:min-h-11 inline-flex cursor-pointer select-none items-center justify-between gap-2 border rounded-[var(--control-radius)] text-left text-label outline-none transition-[color,box-shadow,background-color] data-disabled:pointer-events-none data-disabled:opacity-64 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4.5 sm:[&_svg:not([class*='size-'])]:size-4",
+  "relative pointer-coarse:after:absolute pointer-coarse:after:size-full pointer-coarse:after:min-h-11 inline-flex cursor-pointer select-none items-center justify-between gap-2 border rounded-[var(--control-radius)] text-left text-label outline-none transition-[color,box-shadow,background-color] focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-focus data-disabled:pointer-events-none data-disabled:opacity-40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4.5 sm:[&_svg:not([class*='size-'])]:size-4",
   {
     defaultVariants: {
       size: "default",
@@ -19,20 +19,23 @@ const selectTriggerVariants = cva(
     },
     variants: {
       variant: {
-        // The raised recipe; open and focused trade the rim for the ring stroke.
+        // Paper "Select": the field fill, one step up (raised) on hover and while open.
         default:
-          "w-full min-w-36 surface-raised text-foreground [:hover,[data-pressed]]:not-data-popup-open:surface-raised-hover focus-visible:not-data-disabled:surface-focus data-popup-open:not-data-disabled:surface-focus aria-invalid:not-data-disabled:surface-invalid focus-visible:aria-invalid:not-data-disabled:surface-invalid-focus data-popup-open:aria-invalid:not-data-disabled:surface-invalid [&_svg:not([class*='text-'])]:text-muted-foreground",
+          "w-full min-w-36 surface-well text-strong-foreground [:hover,[data-pressed],[data-popup-open]]:[--surface-fill:var(--raised-fill)] aria-invalid:not-data-disabled:surface-invalid [&_svg:not([class*='text-'])]:text-muted-foreground",
         ghost:
-          "border-transparent text-secondary-label focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-ring [:hover,[data-pressed],[data-popup-open]]:surface-ghost-hover [:hover,[data-pressed],[data-popup-open]]:text-foreground [&_svg:not([class*='text-'])]:text-muted-foreground",
+          "border-transparent text-secondary-label [:hover,[data-pressed],[data-popup-open]]:surface-ghost-hover [:hover,[data-pressed],[data-popup-open]]:text-foreground [&_svg:not([class*='text-'])]:text-muted-foreground",
       },
       // The end padding mirrors the start: the 14px chevron's ink sits 3.5px inside its
       // box, so its ink ends as far from the edge as the text starts (10px, or 8px small).
       size: {
+        // Paper compact (28) and comfortable (34).
         compact:
-          "h-7 gap-1 rounded-md ps-[calc(--spacing(2)-1px)] pe-[calc(--spacing(1)-0.5px)] text-meta [&_svg:not([class*='size-'])]:size-3.5",
+          "h-7 gap-2 ps-[calc(--spacing(2.5)-1px)] pe-[calc(--spacing(2)-1px)] text-meta [&_svg:not([class*='size-'])]:size-3.5",
+        comfortable:
+          "h-8.5 gap-2 ps-[calc(--spacing(3)-1px)] pe-[calc(--spacing(2.5)-1px)] text-control [&_svg:not([class*='size-'])]:size-3.5",
         default: "min-h-9 ps-[calc(--spacing(2.5)-1px)] pe-[calc(--spacing(1.5)-0.5px)] sm:min-h-8",
         sm: "min-h-8 gap-2 ps-[calc(--spacing(2.5)-1px)] pe-[calc(--spacing(1.5)-0.5px)] sm:min-h-7",
-        xs: "h-7 gap-1 rounded-md ps-[calc(--spacing(2)-1px)] pe-[calc(--spacing(1)-0.5px)] text-meta sm:h-6 [&_svg:not([class*='size-'])]:size-4 sm:[&_svg:not([class*='size-'])]:size-3.5",
+        xs: "h-7 gap-1 ps-[calc(--spacing(2)-1px)] pe-[calc(--spacing(1)-0.5px)] text-meta sm:h-6 [&_svg:not([class*='size-'])]:size-4 sm:[&_svg:not([class*='size-'])]:size-3.5",
       },
     },
   },
@@ -75,7 +78,7 @@ function SelectTrigger({
       {children}
       <SelectPrimitive.Icon data-slot="select-icon">
         {icon ?? (
-          <ChevronDownIcon className="size-3.5 text-muted-foreground in-data-popup-open:rotate-180" />
+          <ChevronDownIcon className="size-3 text-muted-foreground in-data-popup-open:rotate-180" />
         )}
       </SelectPrimitive.Icon>
     </SelectPrimitive.Trigger>
@@ -106,7 +109,7 @@ function SelectButton({
           <span className="min-w-0 flex-1 truncate text-left">{children}</span>
           <ChevronDownIcon
             aria-hidden
-            className="size-3.5 shrink-0 text-muted-foreground in-data-popup-open:rotate-180"
+            className="size-3 shrink-0 text-muted-foreground in-data-popup-open:rotate-180"
           />
         </>
       ),
@@ -180,7 +183,7 @@ function SelectPopup({
             <ChevronUpIcon className="relative size-4.5 sm:size-4" />
           </SelectPrimitive.ScrollUpArrow>
           <div
-            className="surface-popover kbd-in-popover relative h-full rounded-card"
+            className="surface-popover kbd-in-popover relative h-full rounded-card [--kbd-foreground:var(--dim-foreground)]"
             style={
               matchTriggerWidth
                 ? { minWidth: `calc(var(--anchor-width) + ${2 * SELECT_POPUP_OVERHANG}px)` }
@@ -189,7 +192,7 @@ function SelectPopup({
           >
             <SelectPrimitive.List
               className={cn(
-                "max-h-(--available-height) overflow-y-auto p-1 [--popup-item-radius:calc(var(--radius-card)-5px)]",
+                "max-h-(--available-height) overflow-y-auto p-1 [--popup-item-radius:8px]",
                 className,
               )}
               data-slot="select-list"
@@ -220,7 +223,7 @@ function SelectItem({
   return (
     <SelectPrimitive.Item
       className={cn(
-        `flex min-h-8 cursor-pointer items-center rounded-[var(--popup-item-radius,8px)] px-2 py-1 ${MENU_ROW_TEXT_CLASS} text-foreground outline-none data-disabled:pointer-events-none data-disabled:cursor-not-allowed data-highlighted:surface-selected-soft data-highlighted:text-strong-foreground data-selected:surface-selected-soft data-selected:text-strong-foreground data-disabled:opacity-45 sm:min-h-7 [&_svg:not([class*='size-'])]:size-[15px] [&_svg]:pointer-events-none [&_svg]:shrink-0`,
+        `flex min-h-8 cursor-pointer items-center rounded-[var(--popup-item-radius,8px)] px-2 py-1 ${MENU_ROW_TEXT_CLASS} text-foreground outline-none data-disabled:pointer-events-none data-disabled:cursor-not-allowed data-highlighted:surface-selected data-highlighted:text-strong-foreground data-selected:surface-selected data-selected:text-strong-foreground data-disabled:opacity-40 sm:min-h-7 [&_svg:not([class*='size-'])]:size-3.5 [&_svg]:pointer-events-none [&_svg]:shrink-0`,
         className,
       )}
       data-slot="select-item"
@@ -243,7 +246,7 @@ function SelectGroup(props: SelectPrimitive.Group.Props) {
 function SelectGroupLabel(props: SelectPrimitive.GroupLabel.Props) {
   return (
     <SelectPrimitive.GroupLabel
-      className="px-2 py-1.5 text-meta text-dim-foreground"
+      className="px-2.5 pt-2 pb-1 text-caption font-medium text-dim-foreground"
       data-slot="select-group-label"
       {...props}
     />

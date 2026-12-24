@@ -96,7 +96,7 @@ function AlertDialogFooter({
   return (
     <div
       className={cn(
-        "flex flex-col-reverse gap-2 px-5 pb-4 sm:flex-row sm:justify-end sm:rounded-b-[calc(var(--radius-pane)-1px)]",
+        "flex flex-col-reverse gap-2 px-5 pt-1 pb-5 sm:flex-row sm:items-center sm:justify-end sm:rounded-b-[17px]",
         className,
       )}
       data-slot="alert-dialog-footer"
@@ -110,7 +110,7 @@ function AlertDialogTitle({ className, ...props }: AlertDialogPrimitive.Title.Pr
   return (
     <AlertDialogPrimitive.Title
       className={cn(
-        "wrap-anywhere shrink-0 text-label [font-size:0.9375rem] font-semibold text-strong-foreground leading-snug",
+        "wrap-anywhere shrink-0 text-[1rem] leading-[1.375] font-semibold tracking-[-0.01em] text-strong-foreground",
         className,
       )}
       data-slot="alert-dialog-title"

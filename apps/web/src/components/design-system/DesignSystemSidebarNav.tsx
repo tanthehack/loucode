@@ -14,6 +14,9 @@ import {
 
 /** The catalog's sections, by the `id` each `Section` renders with. */
 const CATALOG_SECTIONS = [
+  { id: "decisions", label: "Decisions" },
+  { id: "core", label: "Core components" },
+  { id: "more-components", label: "More components" },
   { id: "foundations", label: "Foundations" },
   { id: "buttons", label: "Buttons" },
   { id: "controls", label: "Controls" },

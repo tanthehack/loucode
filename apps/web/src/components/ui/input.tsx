@@ -24,7 +24,7 @@ function Input({
     "h-8.5 w-full min-w-0 rounded-[inherit] px-[calc(--spacing(3)-1px)] leading-8.5 outline-none placeholder:text-placeholder placeholder:font-sans sm:h-7.5 sm:leading-7.5 [transition:background-color_5000000s_ease-in-out_0s]",
     placeholderTone === "dim" && "placeholder:text-dim-foreground",
     size === "compact" &&
-      "h-7 px-[calc(--spacing(2.5)-1px)] text-meta leading-7 sm:h-7 sm:leading-7",
+      "h-6.5 px-[calc(--spacing(2.5)-1px)] text-meta leading-6.5 sm:h-6.5 sm:leading-6.5",
     size === "sm" && "h-7.5 px-[calc(--spacing(2.5)-1px)] leading-7.5 sm:h-6.5 sm:leading-6.5",
     size === "lg" && "h-9.5 leading-9.5 sm:h-8.5 sm:leading-8.5",
     props.type === "search" &&
@@ -65,8 +65,7 @@ function Input({
       className={
         cn(
           !unstyled &&
-            "surface-well kbd-in-control relative inline-flex w-full rounded-[var(--control-radius)] text-prompt text-foreground has-focus-visible:surface-focus has-aria-invalid:surface-invalid has-focus-visible:has-aria-invalid:surface-invalid-focus has-disabled:opacity-64",
-          !unstyled && size === "compact" && "rounded-md",
+            "surface-well kbd-in-control relative inline-flex w-full rounded-[var(--control-radius)] text-prompt text-strong-foreground hover:[--surface-fill:var(--raised-fill)] has-focus-visible:outline-solid has-focus-visible:outline-2 has-focus-visible:outline-focus has-aria-invalid:surface-invalid has-disabled:opacity-40",
           font === "mono" && "font-mono tabular-nums",
           className,
         ) || undefined

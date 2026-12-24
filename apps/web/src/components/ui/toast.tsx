@@ -10,12 +10,13 @@ import {
   type ReactNode,
 } from "react";
 import { type ScopedThreadRef, type ThreadId } from "@t3tools/contracts";
-import { CircleAlertIcon, CircleCheckIcon, InfoIcon, TriangleAlertIcon, XIcon } from "lucide-react";
+import { XIcon } from "lucide-react";
 import { Check, ChevronDown, ChevronUp, Copy } from "lucide";
 
 import { cn } from "~/lib/utils";
 import { Button, type ButtonVariant, buttonVariants } from "~/components/ui/button";
 import { MorphIcon } from "~/components/MorphIcon";
+import { SolarIcon } from "~/design/icons/SolarIcon";
 import { useComposerDraftStore } from "~/composerDraftStore";
 import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
 import {
@@ -87,12 +88,26 @@ const anchoredToastManager = createBufferedToastManager();
 type ToastId = ReturnType<typeof toastManager.add>;
 const threadToastVisibleTimeoutRemainingMs = new Map<ToastId, number>();
 
+// Paper "Toast": the tone is a single bold icon before the title.
+type ToastToneIconProps = { className?: string | undefined };
+function ToastErrorIcon({ className }: ToastToneIconProps) {
+  return <SolarIcon className={className} name="close-circle" variant="bold" />;
+}
+function ToastInfoIcon({ className }: ToastToneIconProps) {
+  return <SolarIcon className={className} name="info-circle" variant="bold" />;
+}
+function ToastSuccessIcon({ className }: ToastToneIconProps) {
+  return <SolarIcon className={className} name="check-circle" variant="bold" />;
+}
+function ToastWarningIcon({ className }: ToastToneIconProps) {
+  return <SolarIcon className={className} name="danger-triangle" variant="bold" />;
+}
 const TOAST_ICONS = {
-  error: CircleAlertIcon,
-  info: InfoIcon,
+  error: ToastErrorIcon,
+  info: ToastInfoIcon,
   loading: Spinner,
-  success: CircleCheckIcon,
-  warning: TriangleAlertIcon,
+  success: ToastSuccessIcon,
+  warning: ToastWarningIcon,
 } as const;
 
 const ERROR_DESCRIPTION_CLAMP_MIN_CHARS = 180;
@@ -112,18 +127,18 @@ function errorDescriptionClampClass(type: unknown, description: unknown): string
  */
 const toastDismissPositionClass = "absolute z-20 -top-1.5 -right-1.5 flex";
 const toastDismissButtonClass = cn(
-  "inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full border border-border bg-popover text-muted-foreground shadow-xs outline-none",
+  "inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full bg-thumb text-muted-foreground shadow-(--tooltip-shadow) outline-none",
   "transition-colors hover:text-foreground",
-  "focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-ring",
+  "focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-focus",
 );
 // Notices close from inside their head row instead of the corner badge.
 // The 12px X's ink sits 7px inside its 20px button: right-1.25 ends the ink on the
 // notice's content line (p-3), level with the title's first line.
 const noticeDismissPositionClass = "absolute z-20 top-3 right-1.25 flex";
 const noticeDismissButtonClass = cn(
-  "inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground outline-none",
-  "transition-colors hover:bg-accent hover:text-foreground",
-  "focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-ring",
+  "inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-foreground outline-none",
+  "transition-colors hover:bg-hover hover:text-strong-foreground",
+  "focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-focus",
 );
 
 function handleToastDismissClick(
@@ -249,7 +264,7 @@ function ToastDescriptionAndExpandable({
               className={cn(
                 "group flex min-w-0 w-full cursor-pointer select-none items-start gap-1.5 rounded-sm text-left outline-none",
                 "transition-colors hover:bg-muted/40",
-                "focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-ring",
+                "focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-focus",
               )}
               onClick={toggle}
               onKeyDown={onKeyDown}
@@ -317,7 +332,7 @@ function toastContentClassName(variant: ThreadToastData["variant"]): string {
     // overflow-x:clip preserves visible vertical overflow; hidden would force overflow-y:auto
     // and clip detail panels.
     "pointer-events-auto flex min-h-0 flex-col overflow-y-visible text-body [overflow-x:clip]",
-    variant === "notification" ? "gap-2.5 p-3" : "py-2.5 pr-2.5 pl-3",
+    variant === "notification" ? "gap-2.5 p-3" : "py-2.5 pr-2.5 pl-3.5",
   );
 }
 
@@ -402,14 +417,14 @@ function ToastBodyContent({
             className="flex h-lh w-4 shrink-0 items-center justify-center [&>svg]:size-[15px] [&_svg]:pointer-events-none [&_svg]:shrink-0"
             data-slot="toast-icon"
           >
-            <Icon className="in-data-[type=error]:text-error-foreground in-data-[type=info]:text-info-foreground in-data-[type=success]:text-success-foreground in-data-[type=warning]:text-warning-foreground in-data-[type=loading]:opacity-80" />
+            <Icon className="in-data-[type=error]:text-danger in-data-[type=info]:text-muted-foreground in-data-[type=success]:text-success in-data-[type=warning]:text-attention in-data-[type=loading]:opacity-80" />
           </div>
         ) : null}
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           {/* Padding keeps the title clear of the dismiss control. */}
           <Toast.Title
             className={cn(
-              "min-w-0 wrap-break-word text-label [font-size:0.8125rem]",
+              "min-w-0 wrap-break-word text-label [font-size:0.8125rem] text-strong-foreground",
               isNotification ? "pr-6" : "pr-2",
             )}
             data-slot="toast-title"
@@ -584,7 +599,7 @@ function Toasts({ position }: { position: ToastPosition }) {
       <Toast.Viewport
         className={cn(
           // Above dialogs, sheets and the palette (z-50, media z-60), so an error raised from a dialog can be read and dismissed; under menus and popovers (z-130).
-          "fixed z-[70] mx-auto flex w-[calc(100%-var(--toast-inset)*2)] max-w-90 [--toast-inset:--spacing(4)]",
+          "fixed z-[70] mx-auto flex w-[calc(100%-var(--toast-inset)*2)] max-w-95 [--toast-inset:--spacing(4)]",
           // From md up the stack's right edge sits under the pane header's last control.
           "md:[--toast-inset:calc(var(--workspace-pane-inset)+var(--workspace-gutter-end))]",
           // Top stacks sit one gutter under the chrome row, where full-bleed headers and the inset pane's notches end.

@@ -201,7 +201,7 @@ function DialogFooter({
   return (
     <div
       className={cn(
-        "flex flex-col-reverse gap-2 px-5 pb-4 sm:flex-row sm:justify-end sm:rounded-b-[calc(var(--radius-pane)-1px)]",
+        "flex flex-col-reverse gap-2 px-5 pt-1 pb-5 sm:flex-row sm:items-center sm:justify-end sm:rounded-b-[17px]",
         className,
       )}
       data-slot="dialog-footer"
@@ -221,8 +221,8 @@ function DialogTitle({
       className={cn(
         "wrap-anywhere text-strong-foreground",
         size === "page"
-          ? "text-title"
-          : "text-label [font-size:0.9375rem] font-semibold leading-snug",
+          ? "text-title tracking-[-0.01em]"
+          : "text-[1rem] leading-[1.375] font-semibold tracking-[-0.01em]",
         className,
       )}
       data-slot="dialog-title"

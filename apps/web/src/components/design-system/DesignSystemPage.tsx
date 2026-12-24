@@ -3,11 +3,15 @@ import {
   ArrowUpIcon,
   BellIcon,
   BotIcon,
+  CaseSensitiveIcon,
+  CheckIcon,
+  ChevronRightIcon,
   CircleAlertIcon,
   CopyIcon,
   FileIcon,
   FilePenIcon,
   FolderIcon,
+  FrameIcon,
   GitBranchIcon,
   GlobeIcon,
   HammerIcon,
@@ -16,6 +20,7 @@ import {
   PaletteIcon,
   PaperclipIcon,
   PinIcon,
+  PlayIcon,
   PlusIcon,
   SearchIcon,
   SettingsIcon,
@@ -25,8 +30,12 @@ import {
   WrenchIcon,
   XIcon,
 } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { Fragment, type ReactNode, useState } from "react";
 
+import { ProviderMark } from "../../design/icons/ProviderMark";
+import { DecisionsSection } from "./DesignSystemDecisions";
+import { MoreComponentsSection } from "./DesignSystemMoreComponents";
+import { SolarIcon } from "../../design/icons/SolarIcon";
 import { getSourceControlPresentationForKind } from "../../sourceControlPresentation";
 import { CommandPaletteContent } from "../CommandPaletteContent";
 import {
@@ -104,6 +113,9 @@ import { Kbd, KbdGroup } from "../ui/kbd";
 import { Label } from "../ui/label";
 import { LabeledSection } from "../ui/labeled-section";
 import {
+  MENU_ITEM_ROW_CLASS,
+  MENU_LIST_CLASS,
+  MENU_POPUP_SURFACE_CLASS,
   Menu,
   MenuCheckboxItem,
   MenuGroup,
@@ -139,6 +151,7 @@ import { Skeleton } from "../ui/skeleton";
 import { Spinner } from "../ui/spinner";
 import { StatusDot } from "../ui/status-dot";
 import { Switch } from "../ui/switch";
+import { Tabs, TabsCount, TabsList, TabsTab } from "../ui/tabs";
 import { Text } from "../ui/text";
 import { Textarea } from "../ui/textarea";
 import { toastManager } from "../ui/toast";
@@ -152,6 +165,7 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 const BUTTON_VARIANTS: ReadonlyArray<ButtonVariant> = [
   "default",
   "secondary",
+  "agent",
   "destructive",
   "destructive-outline",
   "warning-outline",
@@ -173,12 +187,19 @@ const BUTTON_TEXT_SIZES: ReadonlyArray<ButtonSize> = [
   "micro",
   "xs",
   "compact",
+  "comfortable",
   "standard",
   "sm",
   "sm-multiline",
   "default",
 ];
-const BUTTON_ICON_SIZES: ReadonlyArray<ButtonSize> = ["icon-micro", "icon-xs", "icon-sm", "icon"];
+const BUTTON_ICON_SIZES: ReadonlyArray<ButtonSize> = [
+  "icon-micro",
+  "icon-xs",
+  "icon-sm",
+  "icon",
+  "icon-comfortable",
+];
 const BADGE_VARIANTS = [
   "secondary",
   "outline",
@@ -187,9 +208,11 @@ const BADGE_VARIANTS = [
   "warning",
   "error",
   "info",
+  "agent",
   "unavailable",
+  "quiet",
 ] as const;
-const BADGE_SIZES = ["sm", "default", "lg"] as const;
+const BADGE_SIZES = ["sm", "default", "lg", "count"] as const;
 const ALERT_VARIANTS = ["default", "info", "warning", "error"] as const;
 
 /**
@@ -205,6 +228,9 @@ export function DesignSystemPage() {
           these; a new need becomes a variant here, not a one-off style. Only dev builds serve this
           page.
         </Text>
+        <DecisionsSection />
+        <CoreComponentsSection />
+        <MoreComponentsSection />
         <FoundationsSection />
         <ButtonsSection />
         <ControlsSection />
@@ -305,6 +331,607 @@ function Stage({ children, width = "md" }: { children: ReactNode; width?: "md" |
   );
 }
 
+/* Core components (Paper "Core components") */
+
+const FILL_STEPS = [
+  ["ground", "bg-sidebar", "Window, sidebar"],
+  ["canvas", "bg-background", "Thread pane"],
+  ["surface", "bg-card", "Cards, dialogs"],
+  ["field", "bg-field", "Inputs, tracks, composer"],
+  ["raised", "bg-popover", "Menus, secondary buttons"],
+  ["thumb", "bg-thumb", "Tooltips, selected segment"],
+] as const;
+
+const CORE_STATES = ["Default", "Hover", "Focused", "Disabled"] as const;
+
+/** A state's preview props: hover is data-pressed, focus is data-focus-preview. */
+function statePreview(state: (typeof CORE_STATES)[number]) {
+  return {
+    "data-pressed": state === "Hover" ? "" : undefined,
+    "data-focus-preview": state === "Focused" ? "" : undefined,
+    disabled: state === "Disabled",
+  };
+}
+
+const CORE_BUTTON_ROWS = [
+  ["Primary", "default"],
+  ["Secondary", "secondary"],
+  ["Ghost", "ghost"],
+  ["Agent", "agent"],
+  ["Danger", "destructive"],
+] as const satisfies ReadonlyArray<readonly [string, ButtonVariant]>;
+
+/** A grid with a caption column and one column per state. */
+function StateGrid({ columns, children }: { columns: ReadonlyArray<string>; children: ReactNode }) {
+  return (
+    <div
+      className="grid items-center gap-x-6 gap-y-3"
+      style={{ gridTemplateColumns: `6rem repeat(${columns.length}, auto)` }}
+    >
+      <span />
+      {columns.map((column) => (
+        <Caption key={column}>{column}</Caption>
+      ))}
+      {children}
+    </div>
+  );
+}
+
+/** The real menu row classes on a static raised surface, so every row state shows at once. */
+function StaticMenu({ children }: { children: ReactNode }) {
+  return (
+    <div className={`${MENU_POPUP_SURFACE_CLASS} w-58`}>
+      <div className={MENU_LIST_CLASS}>{children}</div>
+    </div>
+  );
+}
+
+function StaticMenuRow({
+  children,
+  state,
+}: {
+  children: ReactNode;
+  state?: "highlighted" | "selected" | "disabled" | "destructive";
+}) {
+  return (
+    <div
+      className={MENU_ITEM_ROW_CLASS}
+      data-disabled={state === "disabled" ? "" : undefined}
+      data-highlighted={state === "highlighted" ? "" : undefined}
+      data-selected={state === "selected" ? "" : undefined}
+      data-variant={state === "destructive" ? "destructive" : "default"}
+    >
+      {children}
+    </div>
+  );
+}
+
+function CoreComponentsSection() {
+  const [plan, setPlan] = useState("plan");
+  const [sizing, setSizing] = useState("fill");
+  const [discardOpen, setDiscardOpen] = useState(false);
+  return (
+    <Section
+      id="core"
+      title="Core components"
+      layer="Paper"
+      description="Borderless layers stepped by fill. One signal per element: selected is a fill step, focus is a ring, hover is a 5% lift. Colour lives on small marks only. Hover previews use data-pressed and focus previews data-focus-preview; fields and selection controls show hover under the pointer."
+    >
+      <Specimen label="Fill steps" source="bg-sidebar … bg-thumb">
+        <div className="grid w-full grid-cols-3 gap-2 sm:grid-cols-6">
+          {FILL_STEPS.map(([name, className, use]) => (
+            <div
+              key={name}
+              className={`flex h-16 flex-col justify-end rounded-control p-2.5 ${className}`}
+            >
+              <span className="text-meta font-medium text-strong-foreground">{name}</span>
+              <span className="text-caption text-dim-foreground">{use}</span>
+            </div>
+          ))}
+        </div>
+      </Specimen>
+
+      <Specimen label="Buttons" source={'<Button variant size="comfortable">'}>
+        <Button size="comfortable">Open pull request</Button>
+        <Button size="comfortable" variant="secondary">
+          Capture screen
+        </Button>
+        <Button size="comfortable" variant="agent">
+          <ProviderMark name="claude" />
+          Ask Claude
+        </Button>
+        <Button size="comfortable" variant="ghost">
+          Cancel
+        </Button>
+        <Button size="comfortable" variant="destructive">
+          Discard changes
+        </Button>
+        <Button size="compact">
+          <PlusIcon />
+          Add flex
+        </Button>
+        <Button size="compact" variant="secondary">
+          <PlusIcon />
+          Add grid
+        </Button>
+        <Button size="compact" variant="ghost">
+          <PlayIcon />
+          Play
+        </Button>
+      </Specimen>
+      <Specimen label="Button states" source={'<Button size="compact">'}>
+        <StateGrid columns={CORE_STATES}>
+          {CORE_BUTTON_ROWS.map(([label, variant]) => (
+            <Fragment key={variant}>
+              <Caption>{label}</Caption>
+              {CORE_STATES.map((state) => (
+                <span key={state}>
+                  <Button size="compact" variant={variant} {...statePreview(state)}>
+                    {variant === "agent" ? <ProviderMark name="agent-default" /> : null}
+                    Export
+                  </Button>
+                </span>
+              ))}
+            </Fragment>
+          ))}
+          <Caption>Icon button</Caption>
+          {CORE_STATES.map((state) => (
+            <span key={state} className="flex gap-2">
+              <Button size="icon-sm" variant="ghost" aria-label="Frame" {...statePreview(state)}>
+                <FrameIcon />
+              </Button>
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                aria-label="Pinned"
+                aria-pressed
+                {...statePreview(state)}
+              >
+                <SolarIcon name="pin" variant="bold" />
+              </Button>
+            </span>
+          ))}
+        </StateGrid>
+      </Specimen>
+      <Specimen label="Button sizes" source="compact 28, comfortable 34, icon-sm, icon-comfortable">
+        <Cell caption="compact">
+          <Button size="compact" variant="secondary">
+            Compact
+          </Button>
+        </Cell>
+        <Cell caption="comfortable">
+          <Button size="comfortable" variant="secondary">
+            Comfortable
+          </Button>
+        </Cell>
+        <Cell caption="icon-sm">
+          <Button size="icon-sm" variant="ghost" aria-label="Add">
+            <PlusIcon />
+          </Button>
+        </Cell>
+        <Cell caption="icon-comfortable">
+          <Button size="icon-comfortable" variant="ghost" aria-label="Add">
+            <PlusIcon />
+          </Button>
+        </Cell>
+      </Specimen>
+
+      <Specimen label="Text tabs" source={'<Tabs> <TabsList variant="text" size>'} stack>
+        {(["compact", "comfortable"] as const).map((size) => (
+          <Tabs key={size} defaultValue="layers" className="w-80">
+            <TabsList variant="text" size={size}>
+              <TabsTab value="layers">Layers</TabsTab>
+              <TabsTab value="thread">
+                Thread <TabsCount>3</TabsCount>
+              </TabsTab>
+              <TabsTab value="assets">Assets</TabsTab>
+              <TabsTab value="css" disabled>
+                CSS
+              </TabsTab>
+            </TabsList>
+          </Tabs>
+        ))}
+        <Tabs defaultValue="design" className="w-80">
+          <TabsList variant="text">
+            <TabsTab value="design">Design</TabsTab>
+            <TabsTab value="prototype" data-focus-preview>
+              Prototype (focus)
+            </TabsTab>
+          </TabsList>
+        </Tabs>
+      </Specimen>
+      <Specimen
+        label="Segmented tabs"
+        source={'<Tabs> <TabsList variant="segmented"> or <ToggleGroup>'}
+      >
+        <Cell caption="Tabs, dock and inspector">
+          <Tabs value={plan} onValueChange={(next) => setPlan(String(next))}>
+            <TabsList>
+              <TabsTab value="ask">Ask</TabsTab>
+              <TabsTab value="plan">Plan</TabsTab>
+              <TabsTab value="act">Act</TabsTab>
+            </TabsList>
+          </Tabs>
+        </Cell>
+        <Cell caption="ToggleGroup, a mode switch">
+          <ToggleGroup value={[sizing]} onValueChange={(next) => next[0] && setSizing(next[0])}>
+            <Toggle value="fill">Fill</Toggle>
+            <Toggle value="hug">Hug</Toggle>
+            <Toggle value="fixed">Fixed</Toggle>
+          </ToggleGroup>
+        </Cell>
+        <Cell caption="focused, disabled">
+          <Tabs defaultValue="design">
+            <TabsList>
+              <TabsTab value="design">Design</TabsTab>
+              <TabsTab value="prototype" data-focus-preview>
+                Prototype
+              </TabsTab>
+              <TabsTab value="css" disabled>
+                CSS
+              </TabsTab>
+            </TabsList>
+          </Tabs>
+        </Cell>
+      </Specimen>
+
+      <Specimen label="Selection controls" source="<Switch> <Checkbox> <Radio>">
+        <StateGrid columns={["Off", "On", "Focused", "Disabled"]}>
+          <Caption>Switch</Caption>
+          <Switch />
+          <Switch defaultChecked />
+          <Switch defaultChecked data-focus-preview />
+          <Switch disabled defaultChecked />
+          <Caption>Switch sm</Caption>
+          <Switch size="sm" />
+          <Switch size="sm" defaultChecked />
+          <Switch size="sm" defaultChecked data-focus-preview />
+          <Switch size="sm" disabled />
+          <Caption>Checkbox</Caption>
+          <Checkbox />
+          <Checkbox defaultChecked />
+          <Checkbox defaultChecked data-focus-preview />
+          <Checkbox disabled defaultChecked />
+          <Caption>Mixed</Caption>
+          <Checkbox indeterminate />
+          <span />
+          <span />
+          <span />
+          <Caption>Radio</Caption>
+          <RadioGroup defaultValue="" className="contents">
+            <Radio value="off" />
+          </RadioGroup>
+          <RadioGroup defaultValue="on" className="contents">
+            <Radio value="on" />
+          </RadioGroup>
+          <RadioGroup defaultValue="on" className="contents">
+            <Radio value="on" data-focus-preview />
+          </RadioGroup>
+          <RadioGroup defaultValue="on" className="contents" disabled>
+            <Radio value="on" />
+          </RadioGroup>
+        </StateGrid>
+      </Specimen>
+
+      <Specimen
+        label="Inputs"
+        source="<Input size='compact'> <SelectTrigger size='compact'> <InputGroup>"
+      >
+        <StateGrid columns={["Default", "Focused", "Disabled"]}>
+          <Caption>Text input</Caption>
+          <Input size="compact" placeholder="Layer name" className="w-44" />
+          <Input size="compact" defaultValue="Hero" data-focus-preview className="w-44" />
+          <Input size="compact" placeholder="Layer name" disabled className="w-44" />
+          <Caption>Select</Caption>
+          {(["Default", "Focused", "Disabled"] as const).map((state) => (
+            <Select
+              key={state}
+              defaultValue="inter"
+              items={FONT_ITEMS}
+              disabled={state === "Disabled"}
+            >
+              <SelectTrigger
+                size="compact"
+                className="w-44 min-w-0"
+                data-focus-preview={state === "Focused" ? "" : undefined}
+                leadingIcon={<CaseSensitiveIcon />}
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectPopup>
+                {FONT_ITEMS.map((item) => (
+                  <SelectItem key={item.value} value={item.value}>
+                    {item.label}
+                  </SelectItem>
+                ))}
+              </SelectPopup>
+            </Select>
+          ))}
+          <Caption>Search</Caption>
+          {(["Default", "Focused", "Disabled"] as const).map((state) => (
+            <InputGroup key={state} className="w-44">
+              <InputGroupAddon>
+                <SearchIcon />
+              </InputGroupAddon>
+              <InputGroupInput
+                placeholder="Search"
+                disabled={state === "Disabled"}
+                data-focus-preview={state === "Focused" ? "" : undefined}
+                defaultValue={state === "Focused" ? "hero" : undefined}
+              />
+              <InputGroupAddon align="inline-end">
+                <Kbd>⌘F</Kbd>
+              </InputGroupAddon>
+            </InputGroup>
+          ))}
+        </StateGrid>
+      </Specimen>
+      <Specimen
+        label="Field with label and hint"
+        source="<Label> <Input> <Text variant='caption'>"
+        stack
+      >
+        <div className="flex w-72 flex-col gap-1.5">
+          <Text variant="meta" tone="default" render={<label htmlFor="core-component-name" />}>
+            Component name
+          </Text>
+          <Input id="core-component-name" size="compact" defaultValue="pricing card" aria-invalid />
+          <span className="flex items-center gap-1.25">
+            <CircleAlertIcon className="size-3 text-danger" />
+            <Text variant="caption" tone="default">
+              Use PascalCase, like PricingCard
+            </Text>
+          </span>
+        </div>
+        <div className="flex w-72 flex-col gap-1.5">
+          <Text variant="meta" tone="default">
+            Description
+          </Text>
+          <Textarea defaultValue="Plan name, price and the three features that matter." />
+        </div>
+      </Specimen>
+
+      <Specimen label="Menu rows" source="MENU_ITEM_ROW_CLASS on MENU_POPUP_SURFACE_CLASS">
+        <StaticMenu>
+          <StaticMenuRow state="highlighted">
+            <FrameIcon />
+            Wrap in frame
+            <MenuShortcut>⌥⌘G</MenuShortcut>
+          </StaticMenuRow>
+          <StaticMenuRow>
+            <CopyIcon />
+            Duplicate
+            <MenuShortcut>⌘D</MenuShortcut>
+          </StaticMenuRow>
+          <StaticMenuRow>
+            <FolderIcon />
+            Move to page
+            <ChevronRightIcon className="ms-auto size-3 text-muted-foreground" />
+          </StaticMenuRow>
+          <MenuSeparator />
+          <StaticMenuRow>
+            <ProviderMark name="agent-default" className="text-agent" />
+            Ask agent about this…
+            <MenuShortcut>⌘L</MenuShortcut>
+          </StaticMenuRow>
+          <MenuSeparator />
+          <StaticMenuRow state="destructive">
+            <Trash2Icon />
+            Delete
+            <MenuShortcut>⌫</MenuShortcut>
+          </StaticMenuRow>
+        </StaticMenu>
+        <StaticMenu>
+          <StaticMenuRow>Default</StaticMenuRow>
+          <StaticMenuRow state="highlighted">Highlighted</StaticMenuRow>
+          <StaticMenuRow state="selected">
+            <CheckIcon />
+            Selected
+          </StaticMenuRow>
+          <StaticMenuRow state="disabled">Disabled</StaticMenuRow>
+          <StaticMenuRow state="destructive">Delete page</StaticMenuRow>
+        </StaticMenu>
+      </Specimen>
+      <Specimen label="Overlays, live" source="<Menu> <Select> <Tooltip> <Popover> <AlertDialog>">
+        <Menu>
+          <MenuTrigger render={<Button size="compact" variant="secondary" />}>
+            Open menu
+          </MenuTrigger>
+          <MenuPopup align="start">
+            <MenuGroup>
+              <MenuGroupLabel>Arrange</MenuGroupLabel>
+              <MenuItem>
+                <FrameIcon />
+                Wrap in frame
+                <MenuShortcut>⌥⌘G</MenuShortcut>
+              </MenuItem>
+              <MenuItem>
+                <CopyIcon />
+                Duplicate
+                <MenuShortcut>⌘D</MenuShortcut>
+              </MenuItem>
+            </MenuGroup>
+            <MenuSeparator />
+            <MenuItem variant="destructive">
+              <Trash2Icon />
+              Delete
+              <MenuShortcut>⌫</MenuShortcut>
+            </MenuItem>
+          </MenuPopup>
+        </Menu>
+        <Select defaultValue="medium" items={WEIGHT_ITEMS}>
+          <SelectTrigger size="compact" className="w-44 min-w-0">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectPopup>
+            {WEIGHT_ITEMS.map((item) => (
+              <SelectItem key={item.value} value={item.value}>
+                {item.label}
+              </SelectItem>
+            ))}
+          </SelectPopup>
+        </Select>
+        <Tooltip>
+          <TooltipTrigger render={<Button size="icon-sm" variant="ghost" aria-label="Frame" />}>
+            <FrameIcon />
+          </TooltipTrigger>
+          <TooltipPopup>
+            Frame <Kbd>F</Kbd>
+          </TooltipPopup>
+        </Tooltip>
+        <Tooltip>
+          <TooltipTrigger render={<Button size="compact" variant="ghost" />}>
+            Tooltip below
+          </TooltipTrigger>
+          <TooltipPopup side="bottom">Hide layer</TooltipPopup>
+        </Tooltip>
+        <Popover>
+          <PopoverTrigger render={<Button size="compact" variant="secondary" />}>
+            Export
+          </PopoverTrigger>
+          <PopoverPopup>
+            <div className="flex w-60 flex-col gap-2.5">
+              <PopoverTitle>Export Hero</PopoverTitle>
+              <p className="text-meta text-foreground">
+                PNG at 2×, 2560 × 1280. Background stays transparent.
+              </p>
+              <div className="flex justify-end">
+                <Button size="compact">Export</Button>
+              </div>
+            </div>
+          </PopoverPopup>
+        </Popover>
+        <Button size="compact" variant="secondary" onClick={() => setDiscardOpen(true)}>
+          Dialog
+        </Button>
+        <AlertDialog open={discardOpen} onOpenChange={setDiscardOpen}>
+          <AlertDialogPopup className="max-w-105">
+            <AlertDialogHeader>
+              <AlertDialogTitle>Discard Claude’s changes?</AlertDialogTitle>
+              <AlertDialogDescription>
+                Claude rewrote 3 layers in Hero since your last checkpoint. Discarding restores the
+                checkpoint from 4 minutes ago.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogClose render={<Button size="comfortable" variant="ghost" />}>
+                Keep changes
+              </AlertDialogClose>
+              <AlertDialogClose render={<Button size="comfortable" />}>Discard</AlertDialogClose>
+            </AlertDialogFooter>
+          </AlertDialogPopup>
+        </AlertDialog>
+      </Specimen>
+      <Specimen label="Keys" source="<Kbd variant>">
+        <Cell caption="key">
+          <span className="flex gap-1">
+            <Kbd>⌘</Kbd>
+            <Kbd>K</Kbd>
+            <Kbd>⌥⌘G</Kbd>
+            <Kbd>Esc</Kbd>
+          </span>
+        </Cell>
+        <Cell caption="bare, for menus">
+          <Kbd variant="bare">⌥⌘G</Kbd>
+        </Cell>
+        <Cell caption="hint">
+          <Kbd variant="hint">⌘↵</Kbd>
+        </Cell>
+        <Cell caption="hint on primary">
+          <Button size="comfortable">
+            Send <Kbd variant="hint">⌘↵</Kbd>
+          </Button>
+        </Cell>
+      </Specimen>
+
+      <Specimen label="Badges" source="<Badge variant size>">
+        <Cell caption="count">
+          <span className="flex gap-1.5">
+            <Badge size="count">3</Badge>
+            <Badge size="count" variant="agent">
+              <ProviderMark name="agent-default" />2
+            </Badge>
+            <Badge size="count" variant="warning">
+              <SolarIcon name="danger-triangle" variant="bold" />1
+            </Badge>
+            <Badge size="count" variant="success">
+              <SolarIcon name="check-circle" variant="bold" />
+              12
+            </Badge>
+          </span>
+        </Cell>
+        <Cell caption="label">
+          <span className="flex gap-1.5">
+            <Badge>Draft</Badge>
+            <Badge variant="agent">
+              <ProviderMark name="claude" />
+              Claude editing
+            </Badge>
+            <Badge variant="warning">
+              <SolarIcon name="danger-triangle" variant="bold" />
+              Needs review
+            </Badge>
+            <Badge variant="error">
+              <SolarIcon name="close-circle" variant="bold" />
+              Build failed
+            </Badge>
+            <Badge variant="success">
+              <SolarIcon name="check-circle" variant="bold" />
+              Merged
+            </Badge>
+            <Badge>
+              <GitBranchIcon />
+              feature/landing
+            </Badge>
+          </span>
+        </Cell>
+        <Cell caption="toned, no icon: a dot">
+          <span className="flex gap-1.5">
+            <Badge variant="success">Open</Badge>
+            <Badge variant="warning">Conflicts</Badge>
+            <Badge variant="error">Closed</Badge>
+          </span>
+        </Cell>
+      </Specimen>
+      <Specimen label="Toasts" source="toastManager.add({ type })">
+        {(
+          [
+            ["success", "Copied as JSX", undefined],
+            ["info", "Synced with the main branch", undefined],
+            ["warning", "Codex is waiting on you", "Shorten the headline or keep it on two lines?"],
+            [
+              "error",
+              "Push failed",
+              "origin rejected feature/landing-refresh. Pull first, then retry.",
+            ],
+          ] as const
+        ).map(([type, title, description]) => (
+          <Button
+            key={type}
+            size="compact"
+            variant="secondary"
+            onClick={() => toastManager.add({ type, title, description })}
+          >
+            {type}
+          </Button>
+        ))}
+      </Specimen>
+    </Section>
+  );
+}
+
+const FONT_ITEMS = [
+  { value: "inter", label: "Inter" },
+  { value: "sf", label: "SF Pro" },
+  { value: "menlo", label: "Menlo" },
+];
+const WEIGHT_ITEMS = [
+  { value: "regular", label: "Regular" },
+  { value: "medium", label: "Medium" },
+  { value: "semibold", label: "Semibold" },
+  { value: "bold", label: "Bold" },
+];
+
 /* Foundations */
 
 const COLOR_TOKENS = [
@@ -338,13 +965,13 @@ const TEXT_TIERS = [
 ] as const;
 
 const TYPE_ROLES = [
-  ["title", "22 / 600", "Page and section titles"],
+  ["title", "20 / 590 −0.01em", "Page and section titles"],
   ["prompt", "14 / 400", "The prompt, search fields, chat bubbles"],
-  ["label", "14 / 500", "Row titles, button and menu labels"],
+  ["label", "14 / 510", "Row titles and button labels"],
   ["body", "14 / 400", "Descriptions and running copy"],
-  ["meta", "12 / 500", "Chips, metadata, small section headings"],
-  ["caption", "11 / 500", "Key hints, status, captions"],
-  ["micro", "10 / 500", "Status pills and counters in tight chrome"],
+  ["meta", "12 / 400", "Menu rows, chips, metadata, small section headings"],
+  ["caption", "11 / 400", "Key hints, status, captions"],
+  ["micro", "11 / 510", "Badges, status pills and counters in tight chrome"],
 ] as const;
 
 const RADII = [

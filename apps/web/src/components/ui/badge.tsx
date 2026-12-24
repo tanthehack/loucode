@@ -4,8 +4,10 @@ import { cva, type VariantProps } from "class-variance-authority";
 
 import { cn } from "~/lib/utils";
 
+// Paper "Badge": a neutral field chip with 11px text. A tone colours the leading icon only; a
+// toned badge without an icon shows a 6px dot of the tone instead, so the signal stays on a mark.
 const badgeVariants = cva(
-  "relative inline-flex shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-badge border border-transparent outline-none transition-shadow focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-64 [&_svg:not([class*='opacity-'])]:opacity-80 [&_svg:not([class*='size-'])]:size-3.5 sm:[&_svg:not([class*='size-'])]:size-3 [&_svg]:pointer-events-none [&_svg]:shrink-0 [button&,a&]:cursor-pointer [button&,a&]:pointer-coarse:after:absolute [button&,a&]:pointer-coarse:after:size-full [button&,a&]:pointer-coarse:after:min-h-11 [button&,a&]:pointer-coarse:after:min-w-11",
+  "relative inline-flex shrink-0 items-center justify-center gap-[5px] whitespace-nowrap rounded-[7px] border border-transparent bg-field text-foreground tabular-nums outline-none transition-shadow focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-focus disabled:pointer-events-none disabled:opacity-40 [&_svg:not([class*='size-'])]:size-3 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='text-'])]:text-(--badge-mark) [--badge-mark:var(--muted-foreground)] not-has-[svg]:data-[toned]:before:size-1.5 not-has-[svg]:data-[toned]:before:shrink-0 not-has-[svg]:data-[toned]:before:rounded-full not-has-[svg]:data-[toned]:before:bg-(--badge-mark) has-[>svg:first-child]:ps-[5px] [button&,a&]:cursor-pointer [button&,a&]:hover:bg-popover [button&,a&]:pointer-coarse:after:absolute [button&,a&]:pointer-coarse:after:size-full [button&,a&]:pointer-coarse:after:min-h-11 [button&,a&]:pointer-coarse:after:min-w-11",
   {
     defaultVariants: {
       size: "default",
@@ -13,42 +15,51 @@ const badgeVariants = cva(
     },
     variants: {
       size: {
-        default: "h-5.5 min-w-5.5 px-[calc(--spacing(1)-1px)] text-caption sm:h-4.5 sm:min-w-4.5",
-        lg: "h-6.5 min-w-6.5 px-[calc(--spacing(1.5)-1px)] text-meta sm:h-5.5 sm:min-w-5.5",
+        // Paper label (20): an inline chip.
+        default: "h-5 min-w-5 px-[7px] text-micro font-medium",
+        lg: "h-6 min-w-6 px-[9px] text-caption font-medium",
         // Fractional leading rounds font metrics and raises fixed-height labels, especially under zoom.
-        sm: "h-5 min-w-5 rounded-badge px-[calc(--spacing(1)-1px)] text-micro leading-none sm:h-4 sm:min-w-4",
-        // Row status pill (sidebar thread cards): 18px tall, 5px inset (4px padding plus the
-        // 1px transparent border), 10px glyph at full strength. The label keeps the row meta size.
+        sm: "h-4.5 min-w-4.5 rounded-[6px] px-[5px] text-micro font-medium leading-none",
+        // Paper count (20): a pill with a strong number.
+        count: "h-5 min-w-5 rounded-full px-[5px] text-micro font-semibold text-strong-foreground",
+        // Row status pill (sidebar thread cards): 18px tall, 10px glyph.
         status:
-          "h-4.5 px-[4px] text-micro leading-none [&_svg:not([class*='opacity-'])]:opacity-100 [&_svg:not([class*='size-'])]:size-2.5 sm:[&_svg:not([class*='size-'])]:size-2.5",
+          "h-4.5 px-[4px] text-micro leading-none has-[>svg:first-child]:ps-[4px] [&_svg:not([class*='size-'])]:size-2.5",
       },
       variant: {
-        // State badges: an exact 31/255 tint of the status hue with its readable label.
-        // PR states map onto them: Open success, Merged merged, Conflicts
-        // warning, Closed error, Unavailable unavailable, New info, Draft
-        // secondary.
-        error: "bg-error-tint text-error-foreground",
-        info: "bg-info-tint text-info-foreground",
-        merged: "bg-merged-tint text-merged-foreground",
-        outline:
-          "border-border bg-transparent text-muted-foreground [button&,a&]:hover:surface-ghost-hover",
-        // Neutral: the quiet fill with a muted label.
-        secondary:
-          "bg-badge-neutral bg-(image:--badge-neutral-fill) text-muted-foreground [button&,a&]:hover:surface-ghost-hover",
-        success: "bg-success-tint text-success-foreground",
-        unavailable: "bg-badge-neutral bg-(image:--badge-neutral-fill) text-dim-foreground",
-        // Quieter than unavailable: the faintest neutral fill with a dim label (snoozed rows).
-        quiet: "bg-badge-quiet text-dim-foreground",
-        warning: "bg-warning-tint text-warning-foreground",
-        // A status hue the consumer sets as --badge-tone in style: the hue as the label and a
-        // 26/255 (light) or 31/255 (dark) tint of it as the fill.
-        tone: "bg-[color-mix(in_srgb,var(--badge-tone)_10.2%,transparent)] text-(--badge-tone) dark:bg-[color-mix(in_srgb,var(--badge-tone)_12.2%,transparent)] [button&,a&]:hover:bg-[color-mix(in_srgb,var(--badge-tone)_20%,transparent)]",
-        label:
-          "bg-[color-mix(in_srgb,var(--label)_8%,transparent)] text-[color-mix(in_srgb,var(--label)_30%,var(--color-foreground))] dark:bg-[color-mix(in_srgb,var(--label)_12%,transparent)] dark:text-[color-mix(in_srgb,var(--label)_45%,var(--color-foreground))]",
+        // State badges map PR states: Open success, Merged merged, Conflicts warning,
+        // Closed error, Unavailable unavailable, New info, Draft secondary.
+        error: "[--badge-mark:var(--danger)]",
+        info: "[--badge-mark:var(--selection)]",
+        merged: "[--badge-mark:var(--merged-foreground)]",
+        outline: "",
+        // Neutral: the field fill, a muted icon.
+        secondary: "",
+        success: "[--badge-mark:var(--success-foreground)]",
+        unavailable: "text-dim-foreground",
+        // Quieter than unavailable: the hover fill with a dim label (snoozed rows).
+        quiet: "bg-hover text-dim-foreground",
+        warning: "[--badge-mark:var(--attention)]",
+        agent: "[--badge-mark:var(--agent)]",
+        // A status hue the consumer sets as --badge-tone in style, on the mark only.
+        tone: "[--badge-mark:var(--badge-tone)]",
+        // A user label colour (--label), on the mark only.
+        label: "[--badge-mark:var(--label)]",
       },
     },
   },
 );
+
+const TONED_BADGE_VARIANTS = new Set<string>([
+  "error",
+  "info",
+  "merged",
+  "success",
+  "warning",
+  "agent",
+  "tone",
+  "label",
+]);
 
 interface BadgeProps extends useRender.ComponentProps<"span"> {
   variant?: VariantProps<typeof badgeVariants>["variant"];
@@ -59,6 +70,7 @@ function Badge({ className, variant, size, render, ...props }: BadgeProps) {
   const defaultProps = {
     className: cn(badgeVariants({ className, size, variant })),
     "data-slot": "badge",
+    "data-toned": variant && TONED_BADGE_VARIANTS.has(variant) ? "" : undefined,
   };
 
   return useRender({

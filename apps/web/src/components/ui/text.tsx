@@ -9,7 +9,7 @@ const textVariants = cva("", {
   variants: {
     variant: {
       /** 22/600: page and section titles. */
-      title: "text-title",
+      title: "text-title tracking-[-0.01em]",
       /** 14/400: typed text, such as the prompt, a search field or a chat bubble. */
       prompt: "text-prompt",
       /** 14/500: row titles, button and menu labels. */

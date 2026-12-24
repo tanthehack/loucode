@@ -21,7 +21,7 @@ function Textarea({
       className={
         cn(
           !unstyled &&
-            "surface-well relative inline-flex w-full rounded-[var(--control-radius)] text-prompt text-foreground has-focus-visible:surface-focus has-aria-invalid:surface-invalid has-focus-visible:has-aria-invalid:surface-invalid-focus has-disabled:opacity-64",
+            "surface-well relative inline-flex w-full rounded-[var(--control-radius)] text-prompt text-strong-foreground hover:[--surface-fill:var(--raised-fill)] has-focus-visible:outline-solid has-focus-visible:outline-2 has-focus-visible:outline-focus has-aria-invalid:surface-invalid has-disabled:opacity-40",
           className,
         ) || undefined
       }

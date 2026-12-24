@@ -59,3 +59,12 @@ export function hsvToHex(hue: number, saturation: number, value: number) {
     )
     .join("")}`;
 }
+
+/** A typed hex colour, with or without "#", in 3 or 6 digits, as "#rrggbb". Null when invalid. */
+export function normalizeHexInput(input: string): string | null {
+  const digits = input.trim().replace(/^#/u, "").toLowerCase();
+  if (/^[0-9a-f]{6}$/u.test(digits)) return `#${digits}`;
+  if (/^[0-9a-f]{3}$/u.test(digits))
+    return `#${[...digits].map((digit) => digit + digit).join("")}`;
+  return null;
+}

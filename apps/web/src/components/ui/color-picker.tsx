@@ -1,13 +1,16 @@
+import { mergeProps } from "@base-ui/react/merge-props";
+import { useRender } from "@base-ui/react/use-render";
 import {
   useId,
   useRef,
   useState,
+  type ComponentProps,
   type KeyboardEvent,
   type PointerEvent,
   type RefObject,
 } from "react";
 
-import type { HsvColor } from "../../lib/color";
+import { normalizeHexInput, type HsvColor } from "../../lib/color";
 import { cn } from "../../lib/utils";
 
 function clamp(value: number) {
@@ -222,5 +225,115 @@ export function ColorHueSlider({
         }}
       />
     </div>
+  );
+}
+
+/**
+ * Paper "ColorField": an inspector field holding a ColorFieldSwatch, a ColorFieldInput and an
+ * optional ColorFieldOpacity. The swatch is the trigger for a picker popover built from the
+ * plane and hue slider above. Focusing any part rings the whole field.
+ */
+export function ColorField({
+  className,
+  disabled = false,
+  ...props
+}: ComponentProps<"div"> & { disabled?: boolean }) {
+  return (
+    <div
+      className={cn(
+        "surface-well flex h-7 w-full min-w-0 items-center gap-2 rounded-control ps-[calc(--spacing(1.5)-1px)] pe-[calc(--spacing(2.5)-1px)] text-meta text-strong-foreground hover:[--surface-fill:var(--raised-fill)] has-focus-visible:outline-solid has-focus-visible:outline-2 has-focus-visible:outline-focus",
+        disabled && "pointer-events-none opacity-40",
+        className,
+      )}
+      data-disabled={disabled ? "" : undefined}
+      data-slot="color-field"
+      {...props}
+    />
+  );
+}
+
+export function ColorFieldSwatch({
+  color,
+  className,
+  render,
+  style,
+  ...props
+}: useRender.ComponentProps<"button"> & { color: string }) {
+  const defaultProps = {
+    type: render ? undefined : ("button" as const),
+    className: cn(
+      "size-4 shrink-0 cursor-pointer rounded-[5px] inset-ring inset-ring-white/10 outline-none",
+      className,
+    ),
+    style: { backgroundColor: color, ...style },
+    "data-slot": "color-field-swatch",
+  };
+  return useRender({
+    defaultTagName: "button",
+    render,
+    props: mergeProps<"button">(defaultProps, props),
+  });
+}
+
+/**
+ * The hex value without its "#", typed in place. Three or six digits commit on Enter or blur;
+ * anything else reverts. Escape reverts too.
+ */
+export function ColorFieldInput({
+  value,
+  onValueChange,
+  className,
+  onBlur,
+  onKeyDown,
+  ...props
+}: Omit<ComponentProps<"input">, "value" | "defaultValue" | "onChange"> & {
+  /** "#rrggbb". */
+  value: string;
+  onValueChange: (hex: string) => void;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const commit = () => {
+    if (draft === null) return;
+    setDraft(null);
+    const next = normalizeHexInput(draft);
+    if (next && next !== value.toLowerCase()) onValueChange(next);
+  };
+  return (
+    <input
+      autoComplete="off"
+      className={cn(
+        "h-full min-w-0 flex-1 bg-transparent uppercase tabular-nums outline-none",
+        className,
+      )}
+      data-slot="color-field-input"
+      maxLength={7}
+      spellCheck={false}
+      value={draft ?? value.replace(/^#/u, "")}
+      onBlur={(event) => {
+        commit();
+        onBlur?.(event);
+      }}
+      onChange={(event) => setDraft(event.currentTarget.value)}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") commit();
+        if (event.key === "Escape" && draft !== null) {
+          event.preventDefault();
+          setDraft(null);
+        }
+        onKeyDown?.(event);
+      }}
+      {...props}
+    />
+  );
+}
+
+/** The opacity readout at the field's end, such as "100%". */
+export function ColorFieldOpacity({ className, ...props }: ComponentProps<"span">) {
+  return (
+    <span
+      className={cn("w-9 shrink-0 text-end text-muted-foreground tabular-nums", className)}
+      data-slot="color-field-opacity"
+      {...props}
+    />
   );
 }

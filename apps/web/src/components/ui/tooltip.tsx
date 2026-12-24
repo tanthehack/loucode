@@ -117,12 +117,16 @@ function TooltipPositioner(props: TooltipPrimitive.Positioner.Props) {
   );
 }
 
+// The nub's height; the positioner adds it to the offset so the gap to the trigger stays put.
+const TOOLTIP_NUB_HEIGHT = 5;
+
 function TooltipPopup({
   className,
   align = "center",
   sideOffset = 4,
   side = "top",
   variant = "default",
+  nub,
   anchor,
   children,
   ...props
@@ -133,16 +137,27 @@ function TooltipPopup({
   /** `code` renders monospace content that breaks anywhere, for paths and commands.
    * A Kbd inside uses the tooltip's contextual keycap colors. */
   variant?: "default" | "popover" | "code" | "thread";
+  /** The small pointer back at the trigger. Paper's tooltip has one; off for the other variants. */
+  nub?: boolean;
   anchor?: TooltipPrimitive.Positioner.Props["anchor"];
 }) {
+  const showNub = nub ?? variant === "default";
+  const offset =
+    showNub && typeof sideOffset === "number" ? sideOffset + TOOLTIP_NUB_HEIGHT : sideOffset;
   return (
     <TooltipPrimitive.Portal>
-      <TooltipPositioner align={align} anchor={anchor} side={side} sideOffset={sideOffset}>
+      <TooltipPositioner align={align} anchor={anchor} side={side} sideOffset={offset}>
         <TooltipPrimitive.Popup
           className={cn(
-            "kbd-in-popover relative flex origin-(--transform-origin) text-balance rounded-item font-normal text-popover-foreground text-xs transition-[scale,opacity] data-ending-style:scale-98 data-starting-style:scale-98 data-ending-style:opacity-0 data-starting-style:opacity-0 data-instant:duration-0 motion-reduce:transition-none",
+            "relative flex origin-(--transform-origin) text-balance font-normal transition-[scale,opacity] data-ending-style:scale-98 data-starting-style:scale-98 data-ending-style:opacity-0 data-starting-style:opacity-0 data-instant:duration-0 motion-reduce:transition-none",
+            // Paper's tooltip: the thumb fill, one step above menus, with bare faint key glyphs.
+            variant === "default" &&
+              "rounded-[8px] bg-(--tooltip-fill) text-meta font-medium text-strong-foreground shadow-(--tooltip-shadow) [--kbd-background:transparent] [--kbd-box-shadow:none] [--kbd-foreground:var(--dim-foreground)]",
+            variant === "code" &&
+              "kbd-in-popover surface-tooltip rounded-item text-xs text-popover-foreground",
             // popover floats over media with the popover recipe.
-            variant === "popover" || variant === "thread" ? "surface-popover" : "surface-tooltip",
+            (variant === "popover" || variant === "thread") &&
+              "kbd-in-popover surface-popover rounded-item text-xs text-popover-foreground",
             variant === "thread" && "rounded-card",
             // One wrap width for prose on a 16px line, so a one-line tooltip is a whole 26px;
             // code dumps get more room and break anywhere.
@@ -156,11 +171,31 @@ function TooltipPopup({
           {...props}
         >
           <div
-            className="min-w-0 px-2 py-1 in-data-[variant=thread]:p-3"
+            className={cn(
+              "min-w-0",
+              variant === "default" ? "px-[9px] py-[5px]" : "px-2 py-1",
+              variant === "thread" && "p-3",
+            )}
             data-slot="tooltip-viewport"
           >
             {children}
           </div>
+          {showNub ? (
+            <TooltipPrimitive.Arrow
+              className="flex data-[side=bottom]:bottom-full data-[side=bottom]:rotate-180 data-[side=left]:left-[calc(100%-3.5px)] data-[side=left]:-rotate-90 data-[side=right]:right-[calc(100%-3.5px)] data-[side=right]:rotate-90 data-[side=top]:top-full"
+              data-slot="tooltip-nub"
+            >
+              <svg
+                aria-hidden
+                className="fill-(--tooltip-fill)"
+                height="5"
+                viewBox="0 0 12 5"
+                width="12"
+              >
+                <path d="M0 0H12L7.2 4.4C6.52 5.02 5.48 5.02 4.8 4.4L0 0Z" />
+              </svg>
+            </TooltipPrimitive.Arrow>
+          ) : null}
         </TooltipPrimitive.Popup>
       </TooltipPositioner>
     </TooltipPrimitive.Portal>

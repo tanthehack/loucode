@@ -30,10 +30,12 @@ function ToggleGroup({
         orientation === "horizontal"
           ? "*:pointer-coarse:after:min-w-auto"
           : "*:pointer-coarse:after:min-h-auto",
+        // Paper "SegmentedTabs": a field-fill pill track, 2px in (a transparent 1px border plus
+        // 1px padding, so a sliding thumb placed at top-px left-px lines up with the items).
         size === "segmented-wide"
-          ? "surface-well h-7 items-center gap-0.5 rounded-[10px] p-px"
+          ? "h-7 items-center gap-0.5 rounded-full border border-transparent bg-field p-px"
           : variant === "segmented"
-            ? "surface-well gap-0.5 rounded-[9px] p-px"
+            ? "h-7 items-center gap-0.5 rounded-full border border-transparent bg-field p-px"
             : detached
               ? cn("gap-1", orientation === "vertical" && "flex-col")
               : variant === "default"

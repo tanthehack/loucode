@@ -20,6 +20,8 @@ const statusDotVariants = cva("relative inline-flex shrink-0 rounded-full", {
       danger: "bg-destructive",
       info: "bg-info",
       merged: "bg-merged",
+      // An agent changed this value or is here.
+      agent: "bg-agent",
       foreground: "bg-foreground",
     },
   },
@@ -32,6 +34,7 @@ const pingToneClassName = {
   danger: "bg-destructive/60",
   info: "bg-info/60",
   merged: "bg-merged/60",
+  agent: "bg-agent/60",
   foreground: "bg-foreground/60",
 } as const;
 
