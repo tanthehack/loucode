@@ -1061,12 +1061,38 @@ export const DesktopMediaReadSchema = Schema.Struct({
 });
 export type DesktopMediaRead = typeof DesktopMediaReadSchema.Type;
 
+/** Design canvas screenshots: the main process renders one frame page offscreen and returns a PNG. */
+export const DesktopDesignCaptureInputSchema = Schema.Struct({
+  html: Schema.String.check(Schema.isMaxLength(2 * 1024 * 1024)),
+  width: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 8192 })),
+  /** Null hugs the content. */
+  height: Schema.NullOr(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 32768 }))),
+  scale: Schema.Finite.check(Schema.isBetween({ minimum: 0.5, maximum: 2 })),
+  /** Crop to this node's box. */
+  nodeId: Schema.NullOr(Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_-]{1,64}$/))),
+});
+export type DesktopDesignCaptureInput = typeof DesktopDesignCaptureInputSchema.Type;
+
+export const DesktopDesignCaptureResultSchema = Schema.Union([
+  Schema.Struct({
+    ok: Schema.Literal(true),
+    /** Base64 PNG. */
+    data: Schema.String,
+    width: Schema.Int,
+    height: Schema.Int,
+  }),
+  Schema.Struct({ ok: Schema.Literal(false), message: Schema.String }),
+]);
+export type DesktopDesignCaptureResult = typeof DesktopDesignCaptureResultSchema.Type;
+
 export const SystemSettingsPaneSchema = Schema.Literals(["full-disk-access"]);
 export type SystemSettingsPane = typeof SystemSettingsPaneSchema.Type;
 
 export interface DesktopBridge {
   getAppBranding: () => DesktopAppBranding | null;
   getRelayTelemetryEnabled: () => boolean;
+  /** Optional so an older desktop build without design capture still types. */
+  captureDesignHtml?: (input: DesktopDesignCaptureInput) => Promise<DesktopDesignCaptureResult>;
   getPathForFile: (file: File) => string;
   getClientPlatform: () => string;
   setNotificationBadge: (badge: { count: number; image: string | null }) => Promise<void>;

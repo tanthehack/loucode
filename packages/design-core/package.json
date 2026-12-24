@@ -23,6 +23,10 @@
       "types": "./src/ops.ts",
       "import": "./src/ops.ts"
     },
+    "./css": {
+      "types": "./src/css.ts",
+      "import": "./src/css.ts"
+    },
     "./history": {
       "types": "./src/history.ts",
       "import": "./src/history.ts"

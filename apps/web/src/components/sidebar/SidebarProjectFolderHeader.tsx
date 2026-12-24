@@ -1,6 +1,6 @@
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { ChevronDownIcon, SquarePenIcon } from "lucide-react";
+import { ChevronDownIcon, PaletteIcon, SquarePenIcon } from "lucide-react";
 
 import { cn } from "~/lib/utils";
 import type { SidebarProjectSnapshot } from "../../sidebarProjectGrouping";
@@ -41,6 +41,7 @@ export function SidebarProjectFolderHeader(props: {
   hiddenThreads: readonly EnvironmentThreadShell[];
   onToggle: (group: SidebarProjectSnapshot) => void;
   onNewThread: (group: SidebarProjectSnapshot) => void;
+  onOpenDesign: (group: SidebarProjectSnapshot) => void;
   onContextMenu: (group: SidebarProjectSnapshot, position: { x: number; y: number }) => void;
 }) {
   const { group, collapsed, hiddenThreads } = props;
@@ -99,6 +100,22 @@ export function SidebarProjectFolderHeader(props: {
       </SidebarMenuButton>
       {/* Sits over the count, which hides on hover, and left of the chevron. */}
       <span className="absolute inset-y-0 right-6 flex items-center opacity-0 focus-within:opacity-100 group-hover/project-folder:opacity-100 pointer-coarse:opacity-100">
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Button
+                data-sidebar-action-for={rowId}
+                size="icon-xs"
+                variant="ghost-muted"
+                aria-label={`Design canvas for ${group.displayName}`}
+                onClick={() => props.onOpenDesign(group)}
+              />
+            }
+          >
+            <PaletteIcon aria-hidden />
+          </TooltipTrigger>
+          <TooltipPopup>Design canvas</TooltipPopup>
+        </Tooltip>
         <Tooltip>
           <TooltipTrigger
             render={

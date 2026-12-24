@@ -17,7 +17,6 @@ import {
   moveLayoutDrag,
   OPEN_THREAD_TO_THE_SIDE_MENU_ID,
   openThreadToTheSide,
-  withOpenThreadToTheSideItem,
 } from "../layout/layoutDrag";
 import { appearanceFontStack } from "../appearanceFonts";
 import { wasThreadSettledByUser } from "../layout/settledByUser";
@@ -270,6 +269,12 @@ import {
   SidebarProjectFolderHeader,
   sidebarFolderRowId,
 } from "./sidebar/SidebarProjectFolderHeader";
+import {
+  OPEN_DESIGN_MENU_ID,
+  openDesignPlaceForProject,
+  openDesignPlaceForThread,
+  withThreadSideAndDesignItems,
+} from "../design/canvas/designPlaceNavigation";
 import {
   SidebarDragBoundary,
   SidebarSectionHeader,
@@ -1347,6 +1352,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       openProjectSettings(projectGroup);
     },
   );
+  const openDesignForProjectFolder = useStableCallback((group: SidebarProjectSnapshot) => {
+    if (isMobile) setOpenMobile(false);
+    openDesignPlaceForProject(router, group);
+  });
   const startThreadInProjectFolder = useStableCallback((group: SidebarProjectSnapshot) => {
     if (isMobile) setOpenMobile(false);
     void handleNewThread(scopeProjectRef(group.environmentId, group.id));
@@ -2802,7 +2811,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           ) ?? null;
         const clicked = await settlePromise(() =>
           api.contextMenu.show(
-            withOpenThreadToTheSideItem(
+            withThreadSideAndDesignItems(
               threadRef,
               buildThreadActionMenuItems({
                 canOperate: readEnvironmentScope(
@@ -2844,6 +2853,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         if (clicked._tag === "Failure" || clicked.value === null) return;
         if (clicked.value === OPEN_THREAD_TO_THE_SIDE_MENU_ID) {
           openThreadToTheSide(threadRef);
+          return;
+        }
+        if (clicked.value === OPEN_DESIGN_MENU_ID) {
+          openDesignPlaceForThread(router, threadRef);
           return;
         }
         if (threadActionRequiresOperate(clicked.value) && !checkThreadOperations([thread])) return;
@@ -3656,6 +3669,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                 hiddenThreads={folder.hiddenThreads}
                                 onToggle={toggleProjectFolder}
                                 onNewThread={startThreadInProjectFolder}
+                                onOpenDesign={openDesignForProjectFolder}
                                 onContextMenu={handleProjectFolderContextMenu}
                               />,
                             );

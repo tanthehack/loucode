@@ -23,3 +23,21 @@ Places where loucode edits upstream T3 Code files (ADR 0021). Fork code lives in
 - `apps/web/package.json`: depends on `@t3tools/design-core` for the canvas renderer.
 - `apps/web/src/components/design-system/DesignSystemPage.tsx`: renders the dev-only design canvas showcase section.
 - `apps/web/src/components/design-system/DesignSystemSidebarNav.tsx`: links the showcase section.
+
+## Design place (step 0)
+
+- `apps/web/package.json`, `pnpm-lock.yaml`: depend on `@t3tools/design-core`.
+- `packages/design-core/package.json`: export `./css` so the inspector can print a node's rule.
+- `apps/web/src/routes/design.$environmentId.$projectId.tsx` (new route) and `apps/web/src/routeTree.gen.ts` (regenerated): the Design place URL.
+- `apps/web/src/components/sidebar/mainAppLocation.ts`: the place is a utility page, so "Back" never returns to it.
+- `apps/web/src/components/sidebar/SidebarProjectFolderHeader.tsx`: "Design canvas" hover action on a project folder.
+- `apps/web/src/components/Sidebar.tsx`: wires that action, and adds "Open design canvas" to a thread's context menu (its worktree's canvas).
+- `apps/web/src/components/CommandPalette.tsx`: "Open design canvas" / "Back to thread" action.
+- `apps/web/src/components/AppSidebarLayout.tsx`: registers the `design.toggle` shortcut with the app shell's commands.
+- `packages/contracts/src/keybindings.ts`, `packages/shared/src/keybindings.ts`, `apps/web/src/components/settings/KeybindingsSettings.logic.ts`: the `design.toggle` command, default `mod+alt+d`, and its label.
+- `packages/contracts/src/ipc.ts`: `DesktopDesignCapture*` schemas and the optional `captureDesignHtml` bridge method.
+- `apps/desktop/src/preload.ts`, `apps/desktop/src/ipc/channels.ts`, `apps/desktop/src/ipc/DesktopIpcHandlers.ts`: expose and install the offscreen frame capture.
+
+## Design canvas integration (step 0)
+
+- `packages/client-runtime/src/rpc/client.ts`: lists `subscribeDesignCanvas` and `subscribeDesignClientRequests` as subscriptions, so the place follows them with the shared `subscribe` (resubscribes across reconnects).

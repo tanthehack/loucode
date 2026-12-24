@@ -52,7 +52,7 @@ import {
   PRIMARY_LOCAL_ENVIRONMENT_ID,
   resolveEnvironmentMachineKind,
 } from "@t3tools/contracts";
-import { useLocation, useNavigate } from "@tanstack/react-router";
+import { useLocation, useNavigate, useRouter } from "@tanstack/react-router";
 import {
   ArrowLeftIcon,
   BugIcon,
@@ -78,6 +78,8 @@ import {
   TextSearchIcon,
   UserPlusIcon,
 } from "lucide-react";
+import { isDesignPlacePath } from "../design/canvas/checkout";
+import { toggleDesignPlace } from "../design/canvas/designPlaceNavigation";
 import { openThreadFind } from "./chat/threadFindStore";
 import {
   useDeferredValue,
@@ -440,6 +442,7 @@ function OpenCommandPaletteDialog(props: {
   readonly initialContext: CommandPaletteReturnContext | undefined;
 }) {
   const navigate = useNavigate();
+  const router = useRouter();
   const openLayoutPage = useOpenLayoutPage();
   const pathname = useLocation({ select: (location) => location.pathname });
   const { openChildSearch, setOpen } = props;
@@ -1687,6 +1690,24 @@ function OpenCommandPaletteDialog(props: {
     shortcutCommand: "usage.open",
     run: async () => {
       await navigate({ to: "/usage" });
+    },
+  });
+
+  const onDesignPlace = isDesignPlacePath(pathname);
+  actionItems.push({
+    kind: "action",
+    value: "action:design-canvas",
+    searchTerms: ["design", "canvas", "frames", "layers", "inspector", "back", "thread"],
+    title: onDesignPlace ? "Back to thread" : "Open design canvas",
+    icon: onDesignPlace ? (
+      <ArrowLeftIcon className={ITEM_ICON_CLASS} />
+    ) : (
+      <PaletteIcon className={ITEM_ICON_CLASS} />
+    ),
+    shortcutCommand: "design.toggle",
+    disabled: !onDesignPlace && activeThread === null,
+    run: async () => {
+      toggleDesignPlace(router);
     },
   });
 

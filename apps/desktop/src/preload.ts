@@ -90,6 +90,7 @@ contextBridge.exposeInMainWorld("desktopBridge", {
   },
   getRelayTelemetryEnabled: () =>
     ipcRenderer.sendSync(IpcChannels.GET_RELAY_TELEMETRY_ENABLED_CHANNEL) === true,
+  captureDesignHtml: (input) => ipcRenderer.invoke(IpcChannels.DESIGN_CAPTURE_HTML_CHANNEL, input),
   getPathForFile: (file: File) => webUtils.getPathForFile(file),
   getClientPlatform: () => clientPlatform,
   setNotificationBadge: (badge) =>

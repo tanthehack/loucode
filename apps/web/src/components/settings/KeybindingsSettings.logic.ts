@@ -439,6 +439,7 @@ const COMMAND_LABELS: Partial<Record<string, string>> = {
   "layout.moveWorkspaceUp": "Move workspace up",
   "layout.overview": "Overview",
   "usage.open": "Open usage",
+  "design.toggle": "Open or leave the design canvas",
   "usage.cost": "Show usage by cost",
   "usage.tokens": "Show usage by tokens",
   "usage.limits": "Show usage limits",
