@@ -27,6 +27,10 @@
       "types": "./src/css.ts",
       "import": "./src/css.ts"
     },
+    "./captureDocument": {
+      "types": "./src/captureDocument.ts",
+      "import": "./src/captureDocument.ts"
+    },
     "./history": {
       "types": "./src/history.ts",
       "import": "./src/history.ts"

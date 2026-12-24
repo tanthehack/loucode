@@ -167,6 +167,13 @@ const Measured = Schema.Struct({ result: Schema.Struct({ value: Schema.Finite })
 // Effect's spawner names the signal that ended a child only in its error message.
 const EXIT_SIGNAL = /signal: '(SIG[A-Z0-9]+)'/;
 
+interface ClipBox {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
 interface PageEvents {
   readonly mainFrameId: string;
   body: Uint8Array | undefined;
@@ -418,7 +425,15 @@ const launchBrowser = Effect.fnUntraced(function* (input: {
     );
   });
 
-  const openPage = Effect.fnUntraced(function* (width: number, appearance: ThemeAppearance) {
+  const openPage = Effect.fnUntraced(function* (
+    width: number,
+    appearance: ThemeAppearance,
+    viewport: {
+      readonly height?: number;
+      readonly scale?: number;
+      readonly transparent?: boolean;
+    } = {},
+  ) {
     const { targetId } = yield* send(
       "Target.createTarget",
       { url: "about:blank" },
@@ -472,10 +487,23 @@ const launchBrowser = Effect.fnUntraced(function* (input: {
     );
     yield* send(
       "Emulation.setDeviceMetricsOverride",
-      { width, height: VIEWPORT_HEIGHT, deviceScaleFactor: 1, mobile: false },
+      {
+        width,
+        height: viewport.height ?? VIEWPORT_HEIGHT,
+        deviceScaleFactor: viewport.scale ?? 1,
+        mobile: false,
+      },
       Ignored,
       sessionId,
     );
+    if (viewport.transparent) {
+      yield* send(
+        "Emulation.setDefaultBackgroundColorOverride",
+        { color: { r: 0, g: 0, b: 0, a: 0 } },
+        Ignored,
+        sessionId,
+      );
+    }
 
     const load = Effect.fnUntraced(function* (body: Uint8Array, urlFragment: string) {
       const loaded = yield* Deferred.make<void, BrowserFailure>();
@@ -518,6 +546,22 @@ const launchBrowser = Effect.fnUntraced(function* (input: {
         sessionId,
       ).pipe(Effect.map(({ data }) => data));
 
+    const evaluate = <A>(expression: string, value: Schema.Decoder<A>) =>
+      send(
+        "Runtime.evaluate",
+        { expression, returnByValue: true },
+        Schema.Struct({ result: Schema.Struct({ value }) }),
+        sessionId,
+      ).pipe(Effect.map(({ result }) => result.value));
+
+    const captureClip = (clip: ClipBox) =>
+      send(
+        "Page.captureScreenshot",
+        { format: "png", captureBeyondViewport: true, clip: { ...clip, scale: 1 } },
+        Schema.Struct({ data: Schema.String }),
+        sessionId,
+      ).pipe(Effect.map(({ data }) => data));
+
     const consoleMessages = (): ReadonlyArray<ConsoleMessage> =>
       events.omittedConsoleMessages === 0
         ? [...events.consoleMessages]
@@ -534,7 +578,7 @@ const launchBrowser = Effect.fnUntraced(function* (input: {
       Effect.ignore,
     );
 
-    return { load, screenshot, consoleMessages, close };
+    return { load, screenshot, evaluate, captureClip, consoleMessages, close };
   });
 
   // Each capture opens one page per browser, so this note belongs to that page alone.
@@ -629,3 +673,72 @@ export const measureHtmlHeights = Effect.fn("headlessChrome.measureHtmlHeights")
     { concurrency: MEASURE_CONCURRENCY },
   );
 }, Effect.scoped);
+
+// Design frames lay out in `#frame` (design-core's capture document); the box is in CSS pixels.
+const DESIGN_MAX_CAPTURE_PX = 16_384;
+const DesignBox = Schema.NullOr(
+  Schema.Struct({
+    x: Schema.Finite,
+    y: Schema.Finite,
+    width: Schema.Finite,
+    height: Schema.Finite,
+  }),
+);
+const designBoxExpression = (nodeId: string | null) =>
+  `(() => { const frame = document.getElementById("frame"); const target = ${
+    nodeId === null
+      ? "frame"
+      : `frame && frame.querySelector('[data-id="' + CSS.escape(${JSON.stringify(nodeId)}) + '"]')`
+  }; if (!frame || !target) return null; const box = target.getBoundingClientRect(); return { x: box.x + scrollX, y: box.y + scrollY, width: box.width, height: box.height }; })()`;
+
+/** One design canvas frame (or a node in it) as a PNG, as the desktop app's offscreen capture does. */
+export const captureDesignPage = Effect.fn("headlessChrome.captureDesignPage")(
+  function* (input: {
+    readonly executable: string;
+    readonly noSandbox: boolean;
+    readonly html: string;
+    readonly width: number;
+    /** Null hugs the content. */
+    readonly height: number | null;
+    readonly scale: number;
+    readonly nodeId: string | null;
+  }) {
+    const path = yield* Path.Path;
+    const directory = yield* scratchDirectory;
+    const browser = yield* launchBrowser({
+      executable: input.executable,
+      noSandbox: input.noSandbox,
+      profileDirectory: path.join(directory, "profile"),
+    });
+    const page = yield* browser.openPage(input.width, "light", {
+      height: input.height ?? VIEWPORT_HEIGHT,
+      scale: input.scale,
+      transparent: true,
+    });
+    yield* page.load(pageBody(input.html), "");
+    const box = yield* page.evaluate(designBoxExpression(input.nodeId), DesignBox);
+    if (box === null) {
+      return yield* new HtmlRenderBrowserError({ reason: "the node isn't in the rendered frame" });
+    }
+    const limit = DESIGN_MAX_CAPTURE_PX / input.scale;
+    const x = Math.max(0, Math.floor(box.x));
+    const y = Math.max(0, Math.floor(box.y));
+    const png = yield* page.captureClip({
+      x,
+      y,
+      width: Math.min(limit, Math.max(1, Math.ceil(box.x + box.width) - x)),
+      height: Math.min(limit, Math.max(1, Math.ceil(box.y + box.height) - y)),
+    });
+    return png;
+  },
+  Effect.scoped,
+  Effect.timeoutOrElse({
+    duration: CAPTURE_TIMEOUT,
+    orElse: () =>
+      Effect.fail(
+        new HtmlRenderBrowserError({
+          reason: `the frame did not finish rendering within ${CAPTURE_TIMEOUT}`,
+        }),
+      ),
+  }),
+);

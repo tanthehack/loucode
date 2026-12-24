@@ -3,8 +3,9 @@ import type {
   DesignNodeId,
   DesignStyleState,
 } from "@t3tools/contracts/designCanvas";
-import { serializeFrameFile } from "@t3tools/design-core/frameFile";
-import { compareBlocks, findElement, type FrameDoc } from "@t3tools/design-core/model";
+
+import { serializeFrameFile } from "./frameFile.ts";
+import { compareBlocks, findElement, type FrameDoc } from "./model.ts";
 
 export interface ForcedState {
   readonly nodeId: DesignNodeId;
@@ -69,7 +70,10 @@ export interface CaptureDocument {
 const CAPTURE_CSP =
   "default-src 'none'; style-src 'unsafe-inline' data: http: https:; img-src data: blob: http: https:; font-src data: http: https:; media-src data: blob: http: https:";
 
-/** The page a desktop capture loads: the frame alone, at one width, with states forced. */
+/**
+ * The page a capture loads, in the desktop app or the server's headless browser: the frame
+ * alone, at one width, with states forced.
+ */
 export function buildCaptureDocument(input: CaptureDocumentInput): CaptureDocument {
   const height = input.height === "auto" ? null : input.height;
   const forced = forcedStateCss(input.doc, input.forceStates ?? []);

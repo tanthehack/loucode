@@ -41,6 +41,7 @@ import { Tool, Toolkit } from "effect/ai";
 
 import * as DesignCanvas from "../../../design/DesignCanvas.ts";
 import * as DesignClientBridge from "../../../design/DesignClientBridge.ts";
+import * as DesignScreenshot from "../../../design/DesignScreenshot.ts";
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as ProjectService from "../../../project/ProjectService.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
@@ -266,11 +267,15 @@ const DesignDeleteNodesTool = Tool.make("design_delete_nodes", {
   .annotate(Tool.OpenWorld, false);
 
 export const DesignScreenshotTool = Tool.make("design_screenshot", {
-  description: "Get a PNG of a frame as the open canvas renders it.",
+  description: "Get a PNG of a frame as the canvas renders it.",
   parameters: DesignScreenshotInput,
   success: DesignScreenshotResult,
   failure,
-  dependencies: [...dependencies, DesignClientBridge.DesignClientBridge],
+  dependencies: [
+    ...dependencies,
+    DesignClientBridge.DesignClientBridge,
+    DesignScreenshot.DesignFrameRenderer,
+  ],
 })
   .annotate(Tool.Title, "Screenshot design frame")
   .annotate(Tool.Readonly, true)

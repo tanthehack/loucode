@@ -1,3 +1,4 @@
+import type { EnvironmentConnectionPresentation } from "@t3tools/client-runtime/connection";
 import type { DesignFrameSnapshot } from "@t3tools/contracts";
 import type {
   DesignFrameId,
@@ -35,6 +36,22 @@ export interface DesignCanvasState {
 }
 
 export const frameKey = (pageId: DesignPageId, frameId: DesignFrameId) => `${pageId}/${frameId}`;
+
+/**
+ * Opened by URL, the first read can fail before the environment connects; the subscription
+ * still delivers the pages once it does. Until the connection settles, that failure is loading.
+ */
+export function canvasDisplayStatus(
+  status: DesignCanvasState["status"],
+  connection: EnvironmentConnectionPresentation | null,
+): DesignCanvasState["status"] {
+  if (status !== "error") return status;
+  const pending =
+    connection === null ||
+    connection.phase === "connecting" ||
+    (connection.phase === "reconnecting" && connection.error === null);
+  return pending ? "loading" : "error";
+}
 
 export interface DesignCanvasController {
   readonly store: StoreApi<DesignCanvasState>;

@@ -3,7 +3,7 @@ import type { DesignListPagesResult } from "@t3tools/contracts/designCanvas";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import type { DesignCanvasChange, DesignCanvasSource } from "./canvasSource";
-import { createDesignCanvasController, frameKey } from "./canvasStore";
+import { canvasDisplayStatus, createDesignCanvasController, frameKey } from "./canvasStore";
 
 const html = (text: string) => `<style>\n</style>\n<main data-id="root">${text}</main>\n`;
 
@@ -123,5 +123,32 @@ describe("createDesignCanvasController", () => {
     const loaded = controller.store.getState().frames[frameKey("other", "c")];
     expect(loaded?.error).toMatch(/one root element/);
     expect(loaded?.doc).toBeNull();
+  });
+});
+
+describe("canvasDisplayStatus", () => {
+  it("treats a failed first read as loading until the connection settles, then recovers", async () => {
+    const fake = fakeSource();
+    const controller = createDesignCanvasController(
+      { ...fake.source, listPages: async () => Promise.reject(new Error("Mac is not connected.")) },
+      null,
+    );
+    controller.start();
+    await vi.waitFor(() => expect(controller.store.getState().status).toBe("error"));
+    const connection = (
+      phase: "connecting" | "reconnecting" | "connected" | "offline",
+      error: string | null = null,
+    ) => ({ phase, error, traceId: null });
+    const status = controller.store.getState().status;
+    expect(canvasDisplayStatus(status, null)).toBe("loading");
+    expect(canvasDisplayStatus(status, connection("connecting"))).toBe("loading");
+    expect(canvasDisplayStatus(status, connection("reconnecting"))).toBe("loading");
+    expect(canvasDisplayStatus(status, connection("reconnecting", "refused"))).toBe("error");
+    expect(canvasDisplayStatus(status, connection("offline"))).toBe("error");
+    expect(canvasDisplayStatus(status, connection("connected"))).toBe("error");
+
+    // Once connected, the subscription's first event is the page list.
+    fake.emit({ kind: "pages", list: fake.list() });
+    expect(controller.store.getState().status).toBe("ready");
   });
 });

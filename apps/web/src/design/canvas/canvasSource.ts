@@ -95,10 +95,12 @@ export function createDesignCanvasSource(target: DesignCanvasTarget): DesignCanv
 
 /**
  * While the place is open, answers what agents ask this canvas for (`design_get_selection`,
- * `design_screenshot`). The server sends each request to the newest connected canvas.
+ * `design_screenshot`). The server sends each request to the newest connected canvas; a canvas
+ * that can't capture is never asked for screenshots, so the server renders them itself.
  */
 export function answerDesignClientRequests(
   target: DesignCanvasTarget,
+  canCapture: boolean,
   answer: (request: DesignClientRequest) => Promise<DesignClientResponse["result"]>,
 ): () => void {
   const { environmentId, cwd } = target;
@@ -108,7 +110,7 @@ export function answerDesignClientRequests(
     );
   return followIn(
     environmentId,
-    subscribe(WS_METHODS.subscribeDesignClientRequests, { cwd }),
+    subscribe(WS_METHODS.subscribeDesignClientRequests, { cwd, canCapture }),
     (clientRequest) => {
       void answer(clientRequest)
         .catch((error: unknown): DesignClientResponse["result"] => ({

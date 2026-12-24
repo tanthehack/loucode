@@ -5,10 +5,9 @@ import type {
   DesignScreenshotInput,
   DesignScreenshotResult,
 } from "@t3tools/contracts/designCanvas";
+import { buildCaptureDocument } from "@t3tools/design-core/captureDocument";
 import type { FrameDoc } from "@t3tools/design-core/model";
 import { findElement } from "@t3tools/design-core/model";
-
-import { buildCaptureDocument } from "./captureDocument";
 
 /** Why a client couldn't answer. The server maps these onto its tool errors. */
 export type DesignScreenshotFailureCode =
