@@ -1,10 +1,11 @@
 import type { OrchestrationV2PlanStep } from "@t3tools/contracts";
-import { CheckCircle2Icon, CircleIcon, ListTodoIcon } from "lucide-react";
+import { ListTodoIcon } from "lucide-react";
 import { useState } from "react";
 import { cn } from "~/lib/utils";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
 import { ComposerBanner } from "./ComposerBanner";
 import { ComposerRequestCard } from "./ComposerRequestCard";
+import { StatusMark } from "./AgentMarks";
 
 export function ComposerTaskStatus({ steps }: { steps: ReadonlyArray<OrchestrationV2PlanStep> }) {
   const [expanded, setExpanded] = useState(false);
@@ -52,19 +53,25 @@ export function ComposerTaskStatus({ steps }: { steps: ReadonlyArray<Orchestrati
         }
       />
       <CollapsiblePanel>
-        <ol className="grid gap-2 ps-2.5 pe-3.25 pb-2 text-meta">
+        <ol className="grid gap-2 pb-0.5 text-meta">
           {steps.map((step) => (
             <li
               key={step.id}
               className={cn(
                 "flex min-w-0 items-center gap-2",
-                step.status === "pending" ? "text-dim-foreground" : "text-muted-foreground",
+                step.status === "pending"
+                  ? "text-muted-foreground"
+                  : step.status === "running"
+                    ? "text-strong-foreground"
+                    : "text-foreground",
               )}
             >
               {step.status === "completed" ? (
-                <CheckCircle2Icon aria-hidden className="size-3 shrink-0 text-success-foreground" />
+                <StatusMark tone="success" />
+              ) : step.status === "running" ? (
+                <StatusMark tone="working" />
               ) : (
-                <CircleIcon aria-hidden className="size-3 shrink-0" />
+                <span aria-hidden className="size-3 shrink-0 rounded-full border border-input" />
               )}
               <span className="min-w-0 flex-1 truncate">{step.text}</span>
               <span className="text-dim-foreground tabular-nums">

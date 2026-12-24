@@ -388,7 +388,11 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
                 showBadge={showInstanceBadge}
                 className="size-4"
                 iconClassName={cn(
-                  props.triggerVariant === "settings" ? "size-3.5" : "size-[11px]",
+                  props.triggerVariant === "settings"
+                    ? "size-3.5"
+                    : props.isComposerOwned
+                      ? "size-3"
+                      : "size-[11px]",
                   props.activeProviderIconClassName,
                 )}
                 indicatorBackground={props.instanceIndicatorBackground ?? "var(--contrast-input)"}
@@ -418,6 +422,12 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
           <ChevronDownIcon
             aria-hidden="true"
             className="size-3.5 shrink-0 text-muted-foreground"
+            data-composer-control-chevron
+          />
+        ) : props.isComposerOwned ? (
+          <ChevronDownIcon
+            aria-hidden="true"
+            className="size-3 shrink-0 text-dim-foreground"
             data-composer-control-chevron
           />
         ) : null}

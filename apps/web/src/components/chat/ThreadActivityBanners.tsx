@@ -15,20 +15,12 @@ import { childThreadInputsTitle } from "@t3tools/client-runtime/state/threads";
 import { commandDisplayText } from "@t3tools/client-runtime/work-log/command-label";
 import { formatDuration } from "@t3tools/shared/orchestrationTiming";
 import * as DateTime from "effect/DateTime";
-import {
-  CircleDashedIcon,
-  CircleStopIcon,
-  GitBranchIcon,
-  MessageCircleIcon,
-  ShieldQuestionIcon,
-  TargetIcon,
-  TerminalIcon,
-  TriangleAlertIcon,
-} from "lucide-react";
+import { CircleStopIcon, GitBranchIcon, TargetIcon } from "lucide-react";
 import { Fragment } from "react";
 import { tickTextContent } from "~/lib/tickTextContent";
 import { Button, InlineButton } from "../ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
+import { StatusMark } from "./AgentMarks";
 import type { ComposerBannerStackItem } from "./ComposerBannerStack";
 import type { ThreadNowItem } from "./ThreadNow";
 
@@ -57,12 +49,8 @@ export function childInputNowItem(input: {
   if (!first || input.parentAwaitingUser) return null;
   return {
     id: `child-input:${first.id}`,
-    // The only line at the end of the timeline that needs you gets the info color.
-    icon: first.hasPendingApprovals ? (
-      <ShieldQuestionIcon className="text-info-foreground" />
-    ) : (
-      <MessageCircleIcon className="text-info-foreground" />
-    ),
+    // The only line at the end of the timeline that needs you gets the needs-you mark.
+    icon: <StatusMark tone="attention" />,
     title: childThreadInputsTitle(childThreadInputs),
     waitingLabel: childThreadInputs.every((child) => child.lineage.sideChat === true)
       ? "Side chat waiting"
@@ -140,11 +128,7 @@ export function runStopNowItem(input: {
   const requestedAtMs = Date.parse(input.stop.requestedAt);
   return {
     id: `run-stop:${input.threadId}`,
-    icon: unresponsive ? (
-      <TriangleAlertIcon className="text-warning-foreground" />
-    ) : (
-      <CircleStopIcon />
-    ),
+    icon: unresponsive ? <StatusMark tone="warning" /> : <CircleStopIcon />,
     title: unresponsive ? "Agent not responding to Stop" : "Stopping",
     description: unresponsive
       ? "It may be short on memory. Force stop kills its processes."
@@ -209,12 +193,11 @@ export function backgroundWorkNowItem(input: {
   const newest = rows
     .filter((row) => row.activity)
     .toSorted((left, right) => right.updatedAtMs - left.updatedAtMs)[0];
-  const isCommand = (row: (typeof rows)[number]) => row.task.kind !== "subagent";
   const onlyThreadId = only?.childThreadId;
   const startedAtMs = only?.startedAtMs ?? null;
   return {
     id: `background-work:${input.threadId}`,
-    icon: rows.every(isCommand) ? <TerminalIcon /> : <CircleDashedIcon />,
+    icon: <StatusMark tone="working" />,
     title:
       only && typeof only.label !== "string" && only.task.label !== only.task.kind ? (
         <>

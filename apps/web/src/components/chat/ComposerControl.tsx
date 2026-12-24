@@ -5,7 +5,7 @@ import type { ComponentType, SVGProps } from "react";
 import { cn } from "~/lib/utils";
 
 export type ComposerControlSize = "sm" | "xs";
-export type ComposerControlVariant = "toolbar" | "settings";
+export type ComposerControlVariant = "toolbar" | "settings" | "chip";
 
 /**
  * The composer toolbar's control look. `sm` is the expanded toolbar; `xs` is the quiet 22px chip in
@@ -25,7 +25,10 @@ function composerControlClassName(
     "aria-pressed:surface-selected-soft aria-pressed:text-strong-foreground aria-pressed:hover:surface-ghost-hover",
     variant === "settings"
       ? "surface-raised text-foreground hover:surface-raised-hover data-pressed:surface-raised-hover"
-      : "hover:surface-ghost-hover data-pressed:surface-ghost-hover",
+      : variant === "chip"
+        ? // The composer's mode dropdown (Paper ModeMenu trigger): one fill step, no outline.
+          "h-6.5 rounded-full bg-hover ps-2 pe-1.75 text-foreground hover:bg-pressed hover:text-strong-foreground data-pressed:bg-pressed data-popup-open:bg-pressed"
+        : "hover:surface-ghost-hover data-pressed:surface-ghost-hover",
     // Settings rows set it beside `SelectTrigger size="sm"`, so it takes the same heights.
     variant === "settings" && size === "sm" && "h-8 sm:h-7",
     className,

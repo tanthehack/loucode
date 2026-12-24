@@ -14,9 +14,9 @@ export interface ThreadNowItem {
   readonly actions?: ReactNode;
 }
 
-/** Matches ThreadStatusLine, so every line at the end of the timeline reads as one family. */
+/** A status line docked on the composer's top edge: a small mark, the step, its faint detail. */
 const lineClassName = cn(
-  "mx-auto flex w-full min-w-0 max-w-(--chat-content-max-width) items-center gap-1.5 px-1 pb-2 text-meta text-muted-foreground [&_svg]:size-3.5 [&_svg]:shrink-0",
+  "flex w-full min-w-0 items-center gap-2 text-meta text-muted-foreground [&_svg]:size-3 [&_svg]:shrink-0",
   // A details button (size-7, sm:size-6) centers on the first line without making it taller.
   "[&_[data-slot=popover-trigger]]:-my-1.5 sm:[&_[data-slot=popover-trigger]]:-my-1",
   // Inline actions keep their text size but get a finger-sized hit area on touch.
@@ -40,7 +40,7 @@ function ThreadNowLine({
       className={cn(lineClassName, "items-start")}
       data-thread-now-line="true"
     >
-      <span aria-hidden className="flex h-lh w-3.5 shrink-0 items-center justify-center">
+      <span aria-hidden className="flex h-lh w-3 shrink-0 items-center justify-center">
         {item.icon}
       </span>
       {/* Title and detail read as one line that gives way before the actions, so Stop stays
@@ -51,13 +51,11 @@ function ThreadNowLine({
         }
         className="min-w-0 truncate"
       >
-        {item.title}
+        <span className="text-strong-foreground">{item.title}</span>
         {item.description ? (
           <>
             {" "}
-            <span className="ms-0.5 text-muted-foreground/60 light:text-muted-foreground/80">
-              {item.description}
-            </span>
+            <span className="ms-0.5 text-dim-foreground">{item.description}</span>
           </>
         ) : null}
       </NoticeText>

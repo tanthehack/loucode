@@ -1,4 +1,8 @@
-import { type RuntimeRequestId, type ScopedThreadRef } from "@t3tools/contracts";
+import {
+  type ProviderDriverKind,
+  type RuntimeRequestId,
+  type ScopedThreadRef,
+} from "@t3tools/contracts";
 import { markdownProseDirection, textDirection } from "~/textDirection";
 import { memo, use, useEffect, useEffectEvent, useRef, useState } from "react";
 import { BackgroundThreadContext } from "./backgroundThread";
@@ -18,6 +22,7 @@ import { useLayoutPaneFocusedRef } from "../../layout/layoutPaneContext";
 import { ComposerBanner } from "./ComposerBanner";
 import ChatMarkdown from "../ChatMarkdown";
 import { ComposerRequestCard, useRequestCardEnterShortcut } from "./ComposerRequestCard";
+import { AgentAvatar, StatusPill } from "./AgentMarks";
 
 /** Enablement of the card's Answer / Next action, derived by the composer. */
 export interface PendingUserInputPrimaryAction {
@@ -42,6 +47,8 @@ interface PendingUserInputPanelProps {
   onDismiss: (requestId: RuntimeRequestId) => void;
   /** Provider display name for the header, such as "Codex". */
   providerLabel?: string | null;
+  /** The asking agent's provider, for the avatar's logo. */
+  providerDriverKind?: ProviderDriverKind | null;
   /** Answer / Next and Previous live in the card when these are set. */
   primaryAction?: PendingUserInputPrimaryAction | null;
   onSubmit?: () => void;
@@ -63,6 +70,7 @@ export const ComposerPendingUserInputPanel = memo(function ComposerPendingUserIn
   onAdvance,
   onDismiss,
   providerLabel = null,
+  providerDriverKind = null,
   primaryAction = null,
   onSubmit,
   onPrevious,
@@ -88,6 +96,7 @@ export const ComposerPendingUserInputPanel = memo(function ComposerPendingUserIn
       onAdvance={onAdvance}
       onDismiss={onDismiss}
       providerLabel={providerLabel}
+      providerDriverKind={providerDriverKind}
       primaryAction={primaryAction}
       onSubmit={onSubmit}
       onPrevious={onPrevious}
@@ -110,6 +119,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
   onAdvance,
   onDismiss,
   providerLabel,
+  providerDriverKind,
   primaryAction,
   onSubmit,
   onPrevious,
@@ -128,6 +138,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
   onAdvance: () => void;
   onDismiss: (requestId: RuntimeRequestId) => void;
   providerLabel: string | null;
+  providerDriverKind: ProviderDriverKind | null;
   primaryAction: PendingUserInputPrimaryAction | null;
   onSubmit: (() => void) | undefined;
   onPrevious: (() => void) | undefined;
@@ -274,7 +285,8 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
       ? "Next"
       : prompt.questions.length > 1
         ? "Submit answers"
-        : "Answer";
+        : "Send answer";
+  const agentName = providerLabel || "The agent";
 
   return (
     <Collapsible
@@ -297,8 +309,14 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
             data-pending-user-input-toggle={isCollapsed ? "collapsed" : "expanded"}
           />
         }
-        icon={<MessageCircleQuestionMarkIcon className="text-ring" />}
-        title="Question"
+        icon={
+          providerDriverKind ? (
+            <AgentAvatar driverKind={providerDriverKind} displayName={agentName} />
+          ) : (
+            <MessageCircleQuestionMarkIcon />
+          )
+        }
+        title={`${agentName} asks`}
         sub={
           isCollapsed ? (
             <span
@@ -307,15 +325,14 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
             >
               {activeQuestion.question}
             </span>
-          ) : (
-            `${providerLabel || "The agent"} needs an answer`
-          )
+          ) : null
         }
         trailing={
           <>
             {questionCount > 1 ? (
               <ComposerRequestCard.Counter index={questionIndex + 1} total={questionCount} />
             ) : null}
+            <StatusPill tone="attention">Needs you</StatusPill>
             <ComposerBanner.ToggleIcon expanded={!isCollapsed} />
             {prompt.dismissible ? (
               <ComposerBanner.Dismiss
@@ -348,7 +365,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
                 text={activeQuestion.question}
                 cwd={cwd}
                 threadRef={threadRef}
-                className={cn("text-foreground", questionTextAlign)}
+                className={cn("text-strong-foreground", questionTextAlign)}
               />
             </ComposerRequestCard.Body>
             <ComposerRequestCard.Well density="options">
@@ -398,7 +415,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
           {prompt.dismissible ? (
             <Button
               size="sm"
-              variant="secondary"
+              variant="ghost"
               disabled={isResponding}
               onClick={() => onDismiss(prompt.requestId)}
             >
@@ -408,7 +425,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
           {!actionsInComposer && onPrevious && questionIndex > 0 ? (
             <Button
               size="sm"
-              variant="secondary"
+              variant="ghost"
               disabled={primaryAction?.isResponding ?? isResponding}
               onClick={onPrevious}
             >
@@ -452,10 +469,11 @@ function QuestionOptionRow({
   disabled: boolean;
   onSelect: () => void;
 }) {
+  // One signal: the selected fill step and a filled mark. No tint, no outline.
   const className = cn(
     textAlign,
-    "group flex w-full items-center gap-2.5 rounded-row px-2.5 py-2 text-foreground outline-none transition-colors duration-150 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring",
-    selected ? "bg-selection-neutral" : "bg-transparent hover:surface-ghost-hover",
+    "group flex w-full items-start gap-2.5 rounded-control py-2.25 ps-2.5 pe-3 outline-none transition-colors duration-150 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring",
+    selected ? "bg-selected" : "bg-transparent hover:bg-hover",
     disabled ? "cursor-not-allowed opacity-50" : "cursor-pointer",
   );
   return (
@@ -463,43 +481,43 @@ function QuestionOptionRow({
       type="button"
       role={multiSelect ? "checkbox" : "radio"}
       aria-checked={selected}
+      aria-keyshortcuts={shortcutKey !== null ? String(shortcutKey) : undefined}
       disabled={disabled}
       onClick={onSelect}
       className={className}
     >
-      {shortcutKey !== null ? (
-        <kbd className="flex size-5 shrink-0 items-center justify-center rounded-kbd surface-raised text-micro text-muted-foreground tabular-nums">
-          {shortcutKey}
-        </kbd>
-      ) : null}
-      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="text-body" dir={textDirection(label)}>
+      <span aria-hidden className="flex h-4.5 shrink-0 items-center">
+        <span
+          className={cn(
+            "flex shrink-0 items-center justify-center",
+            multiSelect ? "size-3.5 rounded-kbd" : "size-4 rounded-full",
+            selected
+              ? "bg-strong-foreground text-primary-foreground"
+              : "border-2 border-dim-foreground",
+          )}
+        >
+          {selected ? (
+            multiSelect ? (
+              <CheckIcon className="size-2.5" />
+            ) : (
+              <span className="size-1.5 rounded-full bg-primary-foreground" />
+            )
+          ) : null}
+        </span>
+      </span>
+      <span className="flex min-w-0 flex-1 flex-col gap-px">
+        <span className="text-control text-strong-foreground" dir={textDirection(label)}>
           {label}
         </span>
         {description ? (
           <span
-            className="line-clamp-2 text-caption text-dim-foreground"
+            className="line-clamp-2 text-meta text-muted-foreground"
             dir={textDirection(description)}
           >
             {description}
           </span>
         ) : null}
       </span>
-      {multiSelect ? (
-        <span
-          aria-hidden
-          className={cn(
-            "flex size-4 shrink-0 items-center justify-center rounded-kbd",
-            selected ? "surface-gloss-on text-primary-foreground" : "surface-well",
-          )}
-        >
-          {selected ? <CheckIcon className="size-3" /> : null}
-        </span>
-      ) : (
-        <span aria-hidden className="flex size-4 shrink-0 items-center justify-center">
-          {selected ? <CheckIcon className="size-3.5" /> : null}
-        </span>
-      )}
     </button>
   );
 }

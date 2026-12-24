@@ -17,12 +17,11 @@ import {
   normalizePlanMarkdownForExport,
 } from "../../proposedPlan";
 import ChatMarkdown from "../ChatMarkdown";
-import { EllipsisIcon } from "lucide-react";
+import { EllipsisIcon, ListTodoIcon } from "lucide-react";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { cn } from "~/lib/utils";
-import { Badge } from "../ui/badge";
 import {
   Dialog,
   DialogDescription,
@@ -161,9 +160,9 @@ export const ProposedPlanCard = memo(function ProposedPlanCard({
     <div className="rounded-card surface-panel p-4 sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-2">
-          <Badge variant="secondary">Plan</Badge>
-          {}
-          <h3 data-thread-find-text="true" className="truncate text-sm font-medium text-foreground">
+          <ListTodoIcon aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
+          <span className="text-label text-muted-foreground">Plan</span>
+          <h3 data-thread-find-text="true" className="truncate text-label text-strong-foreground">
             {title}
           </h3>
         </div>

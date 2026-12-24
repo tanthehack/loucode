@@ -19,12 +19,7 @@ import {
   WorkingBarControl,
   useCarriedTextFade,
 } from "./TimelineRowParts";
-import {
-  ToolActivityIconView,
-  type WorkEntryIconName,
-  failedToolIconClassName,
-  toolIconAcceptsTint,
-} from "./TimelineToolActivityIcon";
+import { ToolActivityIconView, type WorkEntryIconName } from "./TimelineToolActivityIcon";
 import { toolGroupSummaryIconName, workEntryIconName } from "./TimelineWorkEntryRow.logic";
 import {
   ReasoningTraceContent,
@@ -34,6 +29,7 @@ import {
   useThreadReadTarget,
 } from "./TimelineWorkEntryRow";
 import { formatWorkingTimer, formatWorkingTimerNow } from "./TimelineWorkGroupRows.logic";
+import { StatusMark } from "./AgentMarks";
 import { WorkLogButton, WorkLogList, WorkLogRow, WorkLogTarget, WorkLogVerb } from "./WorkLog";
 import {
   type WorktreeSetupSnapshot,
@@ -61,7 +57,6 @@ import { workEntryDisplayIndicatesToolFailure } from "../../session-logic";
 import ChatMarkdown from "../ChatMarkdown";
 import {
   Minimize2Icon,
-  XIcon,
   BellIcon,
   ActivityIcon,
   TerminalIcon,
@@ -541,9 +536,6 @@ function LiveActivityContent({
   announceFailure?: boolean;
   highlighted?: boolean;
 }) {
-  const showTrailingFailureMark =
-    failed && iconName !== undefined && !toolIconAcceptsTint(toolIcon);
-
   return (
     <WorkLogRow
       icon={
@@ -551,11 +543,7 @@ function LiveActivityContent({
           <span
             className={cn(
               "flex size-3.5 items-center justify-center",
-              failed
-                ? failedToolIconClassName
-                : highlighted
-                  ? "text-foreground"
-                  : "text-muted-foreground",
+              highlighted && !failed ? "text-foreground" : "text-muted-foreground",
             )}
             role={announceFailure ? "img" : undefined}
             aria-label={announceFailure ? "Tool call failed" : undefined}
@@ -572,11 +560,7 @@ function LiveActivityContent({
       label={
         <span className={cn("block truncate", highlighted && "text-foreground")}>{label}</span>
       }
-      trailing={
-        showTrailingFailureMark ? (
-          <XIcon aria-hidden className={cn("size-3 shrink-0", failedToolIconClassName)} />
-        ) : null
-      }
+      trailing={failed ? <StatusMark tone="danger" /> : null}
     />
   );
 }

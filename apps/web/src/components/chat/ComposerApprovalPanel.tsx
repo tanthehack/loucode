@@ -1,4 +1,5 @@
-import { ShieldIcon } from "lucide-react";
+import { FileCodeIcon, ShieldIcon, TerminalIcon } from "lucide-react";
+import type { ProviderDriverKind } from "@t3tools/contracts";
 import { use, useEffect, useEffectEvent, useState, useSyncExternalStore } from "react";
 import { BackgroundThreadContext } from "./backgroundThread";
 import { useLayoutPaneFocusedRef } from "../../layout/layoutPaneContext";
@@ -6,7 +7,9 @@ import type { ProviderApprovalDecision, RuntimeRequestId } from "@t3tools/contra
 import type { PendingApproval } from "../../session-logic";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
 import { ComposerBanner } from "./ComposerBanner";
+import { Text } from "../ui/text";
 import { ComposerRequestCard } from "./ComposerRequestCard";
+import { AgentAvatar, StatusPill } from "./AgentMarks";
 import {
   ComposerPendingApprovalActions,
   DEFAULT_APPROVAL_OPTIONS,
@@ -17,7 +20,7 @@ function keepsApprovalKeys(target: EventTarget | null): boolean {
   return (
     target instanceof Element &&
     target.closest(
-      'input, textarea, select, button, a[href], [role="button"], [role="link"], summary, [contenteditable]:not([contenteditable="false"]), [role="dialog"], [role="menu"]',
+      'input, textarea, select, button, a[href], [role="button"], [role="checkbox"], [role="link"], summary, [contenteditable]:not([contenteditable="false"]), [role="dialog"], [role="menu"]',
     ) !== null
   );
 }
@@ -40,11 +43,16 @@ export function ComposerApprovalPanel({
   disabled,
   isResponding,
   onRespond,
+  agentName = null,
+  agentDriverKind = null,
 }: {
   approval: PendingApproval;
   count: number;
   disabled: boolean;
   isResponding: boolean;
+  /** The asking agent, for the byline: "Codex wants to". */
+  agentName?: string | null;
+  agentDriverKind?: ProviderDriverKind | null;
   onRespond: (requestId: RuntimeRequestId, decision: ProviderApprovalDecision) => Promise<unknown>;
 }) {
   const backgroundThread = use(BackgroundThreadContext);
@@ -84,12 +92,16 @@ export function ComposerApprovalPanel({
     document.addEventListener("keydown", handler);
     return () => document.removeEventListener("keydown", handler);
   }, [canRespond, primary, decline, backgroundThread, paneFocusedRef]);
-  const title =
+  const action =
     approval.requestKind === "command"
-      ? "Command approval"
+      ? { label: "Run a command", Icon: TerminalIcon }
       : approval.requestKind === "file-change"
-        ? "File change approval"
-        : "Permission approval";
+        ? { label: "Change files", Icon: FileCodeIcon }
+        : { label: "Use a permission", Icon: ShieldIcon };
+  const fileCount = approval.files?.length ?? 0;
+  const scope =
+    fileCount > 0 ? `${fileCount} ${fileCount === 1 ? "file" : "files"}` : approval.appName;
+  const name = agentName || "The agent";
   return (
     <Collapsible
       open={expanded}
@@ -98,12 +110,19 @@ export function ComposerApprovalPanel({
     >
       <ComposerRequestCard.Header
         render={<CollapsibleTrigger render={<button type="button" />} />}
-        icon={<ShieldIcon />}
-        title={title}
-        sub={expanded ? null : approval.detail}
+        icon={
+          agentDriverKind ? (
+            <AgentAvatar driverKind={agentDriverKind} displayName={name} />
+          ) : (
+            <ShieldIcon />
+          )
+        }
+        title={`${name} wants to`}
+        sub={expanded ? null : `${action.label}: ${approval.detail}`}
         trailing={
           <>
             {count > 1 ? <ComposerRequestCard.Counter index={1} total={count} /> : null}
+            <StatusPill tone="attention">Needs you</StatusPill>
             <ComposerBanner.ToggleIcon expanded={expanded} />
             <ComposerBanner.Dismiss
               render={<span role="button" tabIndex={0} />}
@@ -128,39 +147,69 @@ export function ComposerApprovalPanel({
         }
       />
       <CollapsiblePanel>
-        <ComposerRequestCard.Well>
-          <pre className="max-h-40 overflow-auto whitespace-pre-wrap p-2 font-mono text-meta text-foreground wrap-anywhere">
-            {approval.detail}
-          </pre>
-          {approval.files?.map((file) => (
-            <div key={file.path} className="flex min-w-0 items-center gap-2 px-2 pb-1 text-meta">
-              <span className="truncate">{file.path}</span>
-              <span className="text-success-foreground">
-                {file.additions !== undefined ? `+${file.additions}` : null}
-              </span>
-              <span className="text-error-foreground">
-                {file.deletions !== undefined ? `−${file.deletions}` : null}
-              </span>
-            </div>
-          ))}
-        </ComposerRequestCard.Well>
-        {approval.reason ? (
-          <ComposerRequestCard.Body>{approval.reason}</ComposerRequestCard.Body>
-        ) : null}
-        <ComposerRequestCard.Footer>
-          <ComposerPendingApprovalActions
-            designLabels
-            showShortcutHints={showShortcutHints && canRespond && !backgroundThread}
-            requestId={approval.requestId}
-            disabled={disabled}
-            isResponding={isResponding}
-            canRespond={approval.responseCapability === "live"}
-            options={approval.options}
-            alwaysAllow={alwaysAllow}
-            onAlwaysAllowChange={setAlwaysAllow}
-            onRespondToApproval={onRespond}
-          />
-        </ComposerRequestCard.Footer>
+        <div className="flex flex-col gap-2.5">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span
+              aria-hidden
+              className="flex size-8.5 shrink-0 items-center justify-center rounded-control bg-pressed text-foreground"
+            >
+              <action.Icon className="size-3.75" />
+            </span>
+            <span className="flex min-w-0 flex-col">
+              <Text variant="label" tone="strong" emphasis truncate>
+                {action.label}
+              </Text>
+              {scope ? (
+                <Text variant="meta" tone="muted" truncate>
+                  {scope}
+                </Text>
+              ) : null}
+            </span>
+          </div>
+          {approval.detail || fileCount > 0 ? (
+            <ComposerRequestCard.Well>
+              {approval.detail ? (
+                <pre className="flex max-h-40 gap-2 overflow-auto whitespace-pre-wrap px-2.5 py-2 font-mono text-meta text-foreground wrap-anywhere">
+                  {approval.requestKind === "command" ? (
+                    <span aria-hidden className="text-dim-foreground select-none">
+                      $
+                    </span>
+                  ) : null}
+                  <span className="min-w-0">{approval.detail}</span>
+                </pre>
+              ) : null}
+              {approval.files?.map((file) => (
+                <div
+                  key={file.path}
+                  className="flex min-w-0 items-center gap-2 px-2.5 pb-2 font-mono text-meta text-foreground"
+                >
+                  <span className="truncate">{file.path}</span>
+                  <span className="shrink-0 text-dim-foreground tabular-nums">
+                    {file.additions !== undefined ? `+${file.additions}` : null}
+                    {file.deletions !== undefined ? ` −${file.deletions}` : null}
+                  </span>
+                </div>
+              ))}
+            </ComposerRequestCard.Well>
+          ) : null}
+          {approval.reason ? (
+            <ComposerRequestCard.Note>{approval.reason}</ComposerRequestCard.Note>
+          ) : null}
+          <ComposerRequestCard.Footer>
+            <ComposerPendingApprovalActions
+              designLabels
+              showShortcutHints={showShortcutHints && canRespond && !backgroundThread}
+              requestId={approval.requestId}
+              disabled={disabled}
+              isResponding={isResponding}
+              canRespond={approval.responseCapability === "live"}
+              options={approval.options}
+              alwaysAllow={alwaysAllow}
+              onAlwaysAllowChange={setAlwaysAllow}
+              onRespondToApproval={onRespond}
+            />
+          </ComposerRequestCard.Footer>
+        </div>
       </CollapsiblePanel>
     </Collapsible>
   );

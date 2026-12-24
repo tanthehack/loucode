@@ -24,6 +24,23 @@ function Shell({
   );
 }
 
+/**
+ * What the agent needs from you docks onto the composer's top edge, one fill step up:
+ * questions, approvals, status lines and steering notes. Hidden while nothing is docked.
+ */
+function Top({ className, ...props }: ComponentProps<"div">) {
+  return (
+    <div
+      data-slot="composer-top"
+      className={cn(
+        "hidden flex-col gap-1.5 rounded-t-2xl bg-popover p-3 has-[>:not(:empty)]:flex",
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
 function Host({ className, ...props }: ComponentProps<"div">) {
   return (
     <div data-slot="composer-host" className={cn("relative z-10 w-full", className)} {...props} />
@@ -57,4 +74,4 @@ function ContextStrip({ className, ...props }: ComponentProps<"div">) {
   );
 }
 
-export const ComposerSurface = { Shell, Host, Main, ContextStrip };
+export const ComposerSurface = { Shell, Top, Host, Main, ContextStrip };

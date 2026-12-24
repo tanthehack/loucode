@@ -1895,13 +1895,13 @@ it("keeps concurrent approvals actionable outside collapsed work and restores se
   await click(screen.button("More approval options"));
   await expect.element(page.getByRole("menuitem", { name: "Cancel", exact: true })).toBeVisible();
   await userEvent.keyboard("{Escape}");
-  const sessionToggle = screen.getByRole("button", { name: "Always allow this session" });
+  const sessionToggle = screen.getByRole("checkbox", { name: "Always allow this session" });
   await sessionToggle.click();
-  await expect.element(sessionToggle).toHaveAttribute("aria-pressed", "true");
+  await expect.element(sessionToggle).toHaveAttribute("aria-checked", "true");
   await screen.getByRole("button", { name: "Approve", exact: true }).click();
   expect(onRespondToApproval).toHaveBeenLastCalledWith(commandRequest, "acceptForSession");
   await sessionToggle.click();
-  await expect.element(sessionToggle).toHaveAttribute("aria-pressed", "false");
+  await expect.element(sessionToggle).toHaveAttribute("aria-checked", "false");
   await screen.getByRole("button", { name: "Decline", exact: true }).click();
   expect(onRespondToApproval).toHaveBeenLastCalledWith(commandRequest, "decline");
   for (const timelineEntries of [entries(), []]) {

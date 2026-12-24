@@ -4,8 +4,9 @@ import {
   type RuntimeRequestId,
 } from "@t3tools/contracts";
 import type { ReactElement } from "react";
-import { ShieldIcon, TriangleAlertIcon } from "lucide-react";
+import { TriangleAlertIcon } from "lucide-react";
 import { Button } from "../ui/button";
+import { Checkbox } from "../ui/checkbox";
 import { Kbd } from "../ui/kbd";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
@@ -95,25 +96,23 @@ export function ComposerPendingApprovalActions({
     );
 
   return (
-    <div className="flex min-w-0 grow basis-72 flex-wrap items-center justify-end gap-2">
+    <div className="flex min-w-0 grow basis-72 flex-wrap items-center justify-end gap-x-1.5 gap-y-2">
       {sessionOption ? (
-        <Button
-          size="sm"
-          variant="secondary"
-          disabled={disabled}
-          aria-pressed={alwaysAllow}
-          data-pressed={alwaysAllow ? "" : undefined}
-          aria-description={sessionOption.warning}
-          onClick={() => onAlwaysAllowChange?.(!alwaysAllow)}
-        >
-          <ShieldIcon aria-hidden />
-          {sessionOption.label}
+        // The session toggle reads as a choice beside the actions, not a third button.
+        <label className="me-auto flex min-w-0 cursor-pointer items-center gap-2 text-meta text-muted-foreground has-disabled:cursor-not-allowed">
+          <Checkbox
+            checked={alwaysAllow}
+            disabled={disabled}
+            aria-description={sessionOption.warning}
+            onCheckedChange={(checked) => onAlwaysAllowChange?.(checked)}
+          />
+          <span className="truncate">{sessionOption.label}</span>
           {sessionOption.warning ? (
-            <TriangleAlertIcon aria-hidden className="size-3 shrink-0 text-warning-foreground" />
+            <TriangleAlertIcon aria-hidden className="size-3 shrink-0 text-attention" />
           ) : null}
-        </Button>
+        </label>
       ) : null}
-      <div className="flex shrink-0 items-center gap-2">
+      <div className="flex shrink-0 items-center gap-1.5">
         {moreOptions.length > 0 ? (
           <Menu>
             <MenuTrigger
@@ -140,7 +139,7 @@ export function ComposerPendingApprovalActions({
               <Button
                 key="decline"
                 size="sm"
-                variant="secondary"
+                variant="ghost"
                 disabled={disabled}
                 aria-description={decline.warning}
                 onClick={() => void onRespondToApproval(requestId, decline.decision)}
@@ -149,6 +148,7 @@ export function ComposerPendingApprovalActions({
                 <span className="max-w-40 truncate">
                   {designLabels && decline.label === "Deny" ? "Decline" : decline.label}
                 </span>
+                {designLabels && showShortcutHints ? <Kbd aria-hidden>esc</Kbd> : null}
               </Button>,
             )
           : null}

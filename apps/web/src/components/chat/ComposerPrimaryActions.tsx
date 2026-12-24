@@ -305,7 +305,15 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
       type={showResume ? "button" : "submit"}
       className={cn(
         COMPOSER_PILL_BUTTON_CLASS_NAME,
-        showQueueLabel ? "ps-1.5 pe-2.5 text-label" : "w-8",
+        showQueueLabel
+          ? "ps-1.5 pe-2.5 text-label"
+          : // A filled disc: the primary colour at rest, the thumb fill while a turn runs.
+            cn(
+              "mx-0.5 size-7 self-center rounded-full",
+              isRunning || showResume || isEditingQueuedMessage
+                ? "bg-thumb text-strong-foreground enabled:hover:bg-thumb/80"
+                : "bg-primary text-primary-foreground enabled:hover:bg-primary/88",
+            ),
       )}
       {...pointerFocusProps}
       onClick={showResume ? onResume : onSubmitMessage}

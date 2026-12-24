@@ -83,6 +83,8 @@ export function ComposerControlsBar(props: {
   onModelPickerOpenChange: (open: boolean) => void;
   modelPickerIconClassName: string | undefined;
   getModelDisabledReason: ChatComposerProps["getModelDisabledReason"];
+  /** False when the composer draws the mode dropdown itself, beside the tools button. */
+  showModeControl?: boolean;
 }) {
   const {
     environmentId,
@@ -153,24 +155,26 @@ export function ComposerControlsBar(props: {
     promptUltrathink,
     onPromptEdit,
   });
-  const restingBlockDefs = showModeBlock
-    ? [
-        {
-          id: "mode",
-          content: (
-            <ComposerFooterModeControls
-              runtimeMode={compatibleRuntimeMode}
-              runtimeModeOptions={compatibleRuntimeModeOptions}
-              size={controlSize}
-              hidden={composerControlsHidden || restingHiddenBlockCount > 0}
-              accessDisplay={accessDisplay}
-              emphasized={!accessMatchesDefault}
-              onRuntimeModeChange={handleRuntimeModeChange}
-            />
-          ),
-        },
-      ]
-    : [];
+  const showModeControl = props.showModeControl ?? true;
+  const restingBlockDefs =
+    showModeControl && showModeBlock
+      ? [
+          {
+            id: "mode",
+            content: (
+              <ComposerFooterModeControls
+                runtimeMode={compatibleRuntimeMode}
+                runtimeModeOptions={compatibleRuntimeModeOptions}
+                size={controlSize}
+                hidden={composerControlsHidden || restingHiddenBlockCount > 0}
+                accessDisplay={accessDisplay}
+                emphasized={!accessMatchesDefault}
+                onRuntimeModeChange={handleRuntimeModeChange}
+              />
+            ),
+          },
+        ]
+      : [];
   // Its own element, so typing (which rebuilds the controls around it) leaves it cached.
   const composerModelPicker = (
     <ComposerModelPicker
@@ -206,9 +210,9 @@ export function ComposerControlsBar(props: {
         TEXT_CONTROL_STATES,
         composerControlsCollapsed && "text-meta!",
         // Icon-only: the 16px icon box already pads its 11px glyph, so 6px matches the other chips' ink inset.
-        "@max-[440px]/composer-surface:min-w-0 @max-[440px]/composer-surface:px-1.5 @max-[440px]/composer-surface:[&_[data-chat-provider-model-picker-label]]:pointer-events-none @max-[440px]/composer-surface:[&_[data-chat-provider-model-picker-label]]:invisible @max-[440px]/composer-surface:[&_[data-chat-provider-model-picker-label]]:absolute @max-[440px]/composer-surface:[&_[data-chat-provider-model-picker-label]]:w-max @max-[440px]/composer-surface:[&_[data-chat-provider-model-picker-label]]:max-w-none",
+        "@max-[440px]/composer-surface:min-w-0 @max-[440px]/composer-surface:px-1.5 @max-[440px]/composer-surface:[&_[data-chat-provider-model-picker-label]]:pointer-events-none @max-[440px]/composer-surface:[&_[data-chat-provider-model-picker-label]]:invisible @max-[440px]/composer-surface:[&_[data-chat-provider-model-picker-label]]:absolute @max-[440px]/composer-surface:[&_[data-chat-provider-model-picker-label]]:w-max @max-[440px]/composer-surface:[&_[data-chat-provider-model-picker-label]]:max-w-none @max-[440px]/composer-surface:[&_[data-composer-control-chevron]]:hidden",
         pickerIconOnly
-          ? "min-w-0 shrink-0 px-1.5 [&_[data-chat-provider-model-picker-label]]:pointer-events-none [&_[data-chat-provider-model-picker-label]]:invisible [&_[data-chat-provider-model-picker-label]]:absolute [&_[data-chat-provider-model-picker-label]]:w-max [&_[data-chat-provider-model-picker-label]]:max-w-none"
+          ? "min-w-0 shrink-0 px-1.5 [&_[data-composer-control-chevron]]:hidden [&_[data-chat-provider-model-picker-label]]:pointer-events-none [&_[data-chat-provider-model-picker-label]]:invisible [&_[data-chat-provider-model-picker-label]]:absolute [&_[data-chat-provider-model-picker-label]]:w-max [&_[data-chat-provider-model-picker-label]]:max-w-none"
           : "min-w-13 shrink",
       )}
       effortColumn={
@@ -289,25 +293,27 @@ export function ComposerControlsBar(props: {
             </div>
           );
         })}
-        <div
-          data-resting-controls-overflow
-          aria-hidden={hiddenRestingBlockIds.length === 0 || undefined}
-          inert={hiddenRestingBlockIds.length === 0 || undefined}
-          className={cn(
-            "min-w-0 shrink-0",
-            hiddenRestingBlockIds.length === 0 && "pointer-events-none invisible absolute",
-          )}
-        >
-          <CompactComposerControlsMenu
-            runtimeMode={compatibleRuntimeMode}
-            runtimeModeOptions={compatibleRuntimeModeOptions}
-            size="xs"
-            hidden={composerControlsHidden || hiddenRestingBlockIds.length === 0}
-            // Permissions join the overflow only when their normal home is in it.
-            showPermissions
-            onRuntimeModeChange={handleRuntimeModeChange}
-          />
-        </div>
+        {showModeControl ? (
+          <div
+            data-resting-controls-overflow
+            aria-hidden={hiddenRestingBlockIds.length === 0 || undefined}
+            inert={hiddenRestingBlockIds.length === 0 || undefined}
+            className={cn(
+              "min-w-0 shrink-0",
+              hiddenRestingBlockIds.length === 0 && "pointer-events-none invisible absolute",
+            )}
+          >
+            <CompactComposerControlsMenu
+              runtimeMode={compatibleRuntimeMode}
+              runtimeModeOptions={compatibleRuntimeModeOptions}
+              size="xs"
+              hidden={composerControlsHidden || hiddenRestingBlockIds.length === 0}
+              // Permissions join the overflow only when their normal home is in it.
+              showPermissions
+              onRuntimeModeChange={handleRuntimeModeChange}
+            />
+          </div>
+        ) : null}
       </>
     </>
   );

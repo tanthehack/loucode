@@ -286,7 +286,7 @@ export function QueuedRunsControl({
       aria-label={`${items.length} queued message${items.length === 1 ? "" : "s"}`}
       data-thread-queue="true"
       // Anchors the sr-only live region; unanchored, it escapes the timeline scroller and makes the chat column scroll.
-      className="relative flex w-full min-w-0 flex-col px-2 py-1 text-meta"
+      className="relative flex w-full min-w-0 flex-col text-meta"
       onKeyDown={(event) => {
         if (event.key === "Escape") {
           setDrag(null);
@@ -330,8 +330,8 @@ export function QueuedRunsControl({
               aria-setsize={items.length}
               aria-current={isEditing ? "true" : undefined}
               className={cn(
-                "group/queued flex min-h-7 w-full min-w-0 items-center gap-1 rounded-control px-1 text-dim-foreground hover:bg-foreground/5 hover:text-muted-foreground focus-within:text-muted-foreground",
-                draggedRunId === item.runId && "bg-foreground/8 shadow-md",
+                "group/queued flex min-h-7 w-full min-w-0 items-center gap-1 rounded-control px-1 text-dim-foreground hover:bg-hover hover:text-muted-foreground focus-within:text-muted-foreground",
+                draggedRunId === item.runId && "bg-pressed",
               )}
               onDragOver={(event) => {
                 if (drag && item.runId !== drag.runId) {
@@ -521,7 +521,7 @@ export function QueuedRunsControl({
 
 type QueuedRunMessage = NonNullable<ThreadQueueProjection["messages"][number]>;
 
-/** A queued turn wears its sent form's attribution; only the dashed edge and controls differ. */
+/** A queued turn wears its sent form's attribution; only the steer mark and controls differ. */
 function QueuedMessage(props: {
   readonly environmentId: EnvironmentId;
   readonly message: QueuedRunMessage | undefined;
@@ -568,15 +568,14 @@ function QueuedMessage(props: {
       {presentation?.guestName === undefined ? null : (
         <GuestMessageName name={presentation.guestName} />
       )}
-      {/* Dashed: a turn that has not been sent yet. */}
       <div
         className={cn(
           "min-w-0 flex-1 text-body",
           props.isEditing
-            ? "border-primary/60 text-foreground"
+            ? "text-strong-foreground"
             : attribution === "guest"
-              ? "border-guest/50 text-muted-foreground"
-              : "border-muted-foreground/40 text-muted-foreground",
+              ? "text-muted-foreground"
+              : "text-foreground",
           fold === null && "py-1",
           fold !== null && expanded && "w-full",
         )}
@@ -597,6 +596,11 @@ function QueuedMessage(props: {
               fold !== null && "max-h-96 overflow-auto px-3 pb-2",
             )}
           >
+            {fold === null ? (
+              <span aria-hidden className="shrink-0 text-dim-foreground">
+                ↳
+              </span>
+            ) : null}
             {thumbnail ? (
               <Tooltip>
                 <TooltipTrigger render={<span className="flex shrink-0 items-center gap-1" />}>

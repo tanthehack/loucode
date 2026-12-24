@@ -7,16 +7,13 @@ import {
   type TimelineWorkEntry,
   WorkGroupViewCtx,
 } from "./timelineRowContext";
-import {
-  ToolActivityIconView,
-  failedToolIconClassName,
-  toolIconAcceptsTint,
-} from "./TimelineToolActivityIcon";
+import { ToolActivityIconView } from "./TimelineToolActivityIcon";
 import {
   buildToolCallExpandedBody,
   workEntryIconName,
   workToneIcon,
 } from "./TimelineWorkEntryRow.logic";
+import { StatusMark } from "./AgentMarks";
 import { WorkLogDetails, WorkLogRow } from "./WorkLog";
 import {
   getQuestionAnswerPreview,
@@ -47,7 +44,7 @@ import {
 } from "../../session-logic";
 import ChatMarkdown from "../ChatMarkdown";
 import { ChatMarkdownAssetImage } from "./ChatMarkdownMedia";
-import { CircleAlertIcon, XIcon, RotateCcwIcon } from "lucide-react";
+import { RotateCcwIcon } from "lucide-react";
 import { Button, InlineButton } from "../ui/button";
 import { useAssetUrls } from "../../assets/assetUrls";
 import { useThreadShell } from "../../state/entities";
@@ -233,21 +230,8 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
         data-v2-item-type="error"
         data-v2-item-visibility={workEntry.projectedItem?.visibility}
         wrapLabel
-        icon={
-          <CircleAlertIcon
-            className={cn("size-4", warning ? "text-warning-foreground" : "text-destructive")}
-          />
-        }
-        label={
-          <span
-            className={cn(
-              "text-sm font-medium",
-              warning ? "text-warning-foreground" : "text-destructive",
-            )}
-          >
-            {label}
-          </span>
-        }
+        icon={<StatusMark tone={warning ? "warning" : "danger"} className="size-3.5" />}
+        label={<span className="text-body text-strong-foreground">{label}</span>}
       >
         {!warning ? (
           <p className="ms-7.5 whitespace-pre-wrap break-words py-1 text-sm leading-relaxed text-foreground">
@@ -356,22 +340,17 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
       plainOutputFetches ||
       (isReasoning && workEntry.detail?.trim()),
     );
+  // Status rides on one small mark after the label; the icon and text stay neutral.
+  const statusTone = showWarningIndicator ? "warning" : showFailedIndicator ? "danger" : null;
   const iconWrapperClass = cn(
     "flex size-3.5 items-center justify-center",
-    showWarningIndicator
-      ? "text-warning-foreground"
-      : showDestructiveRowStyle
-        ? "text-error-foreground"
-        : showFailedIndicator
-          ? failedToolIconClassName
-          : workEntry.tone === "tool"
-            ? "text-muted-foreground"
-            : iconConfig.className,
+    statusTone !== null || workEntry.tone === "tool"
+      ? "text-muted-foreground"
+      : iconConfig.className,
   );
-  const headingClass = showWarningIndicator
-    ? "font-medium text-warning"
-    : showDestructiveRowStyle
-      ? "font-medium text-destructive"
+  const headingClass =
+    showDestructiveRowStyle || showWarningIndicator
+      ? "text-strong-foreground"
       : workLogEntryIsToolLike(workEntry)
         ? "text-secondary-label"
         : "text-foreground/80";
@@ -474,6 +453,7 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
                 {answerPreview}
               </span>
             ) : null}
+            {statusTone ? <StatusMark tone={statusTone} className="self-center" /> : null}
           </p>
         </div>
       }
@@ -504,11 +484,6 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
             >
               Open subagent
             </InlineButton>
-          ) : null}
-          {showFailedIndicator &&
-          !showDestructiveRowStyle &&
-          !toolIconAcceptsTint(entryToolIcon) ? (
-            <XIcon aria-hidden className={cn("size-3 shrink-0", failedToolIconClassName)} />
           ) : null}
           {canExpandProjectedItem ? <span aria-hidden className="size-3 shrink-0" /> : null}
         </>

@@ -9,6 +9,7 @@ import {
 import { useState } from "react";
 import { ShieldIcon } from "lucide-react";
 import { ComposerRequestCard } from "./ComposerRequestCard";
+import { StatusPill } from "./AgentMarks";
 import { useEnvironmentScope } from "../../state/session";
 import { childThreadApprovalsAtom, threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -26,27 +27,28 @@ function ChildApproval({ entry }: { entry: ChildThreadApproval }) {
       <ComposerRequestCard.Header
         icon={<ShieldIcon />}
         title={`Approval needed from ${entry.title}`}
+        trailing={<StatusPill tone="attention">Needs you</StatusPill>}
       />
       <ComposerRequestCard.Well>
-        <pre className="max-h-40 overflow-auto whitespace-pre-wrap p-2 font-mono text-meta text-foreground wrap-anywhere">
+        <pre className="max-h-40 overflow-auto whitespace-pre-wrap px-2.5 py-2 font-mono text-meta text-foreground wrap-anywhere">
           {approval.detail || approval.requestKind}
         </pre>
       </ComposerRequestCard.Well>
       {approval.appName ? (
-        <p className="px-2.5 text-meta text-muted-foreground">{approval.appName}</p>
+        <ComposerRequestCard.Note>{approval.appName}</ComposerRequestCard.Note>
       ) : null}
       {approval.responseCapability !== "live" ? (
-        <p className="px-2.5 text-meta text-warning-foreground">
+        <ComposerRequestCard.Note tone="warning">
           Provider process is gone. Interrupt or restart the child thread to respond.
-        </p>
+        </ComposerRequestCard.Note>
       ) : null}
       {approval.reason ? (
-        <p className="px-2.5 text-meta text-muted-foreground">{approval.reason}</p>
+        <ComposerRequestCard.Note>{approval.reason}</ComposerRequestCard.Note>
       ) : null}
       {approval.fullAccessOverride ? (
-        <p className="px-2.5 text-meta text-muted-foreground">
+        <ComposerRequestCard.Note>
           {fullAccessOverrideExplanation(approval.fullAccessOverride)}
-        </p>
+        </ComposerRequestCard.Note>
       ) : null}
       <ComposerRequestCard.Footer>
         <ComposerPendingApprovalActions
@@ -79,9 +81,9 @@ function ChildApproval({ entry }: { entry: ChildThreadApproval }) {
         />
       </ComposerRequestCard.Footer>
       {error !== null ? (
-        <p role="alert" className="px-2.5 text-meta text-error-foreground">
+        <ComposerRequestCard.Note role="alert" tone="error">
           {error}
-        </p>
+        </ComposerRequestCard.Note>
       ) : null}
     </ComposerRequestCard.Root>
   );

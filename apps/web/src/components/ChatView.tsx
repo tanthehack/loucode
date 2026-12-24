@@ -645,9 +645,6 @@ export default function ChatView(props: ChatViewProps) {
   const [headerControlsInset, measureHeaderControls] = useHeaderControlsInset();
   const branchToolbarRef = useRef<BranchToolbarHandle>(null);
   const [composerStashHost, setComposerStashHost] = useState<HTMLDivElement | null>(null);
-  const [composerTrayControlsHost, setComposerTrayControlsHost] = useState<HTMLDivElement | null>(
-    null,
-  );
   const [composerRequestCardHost, setComposerRequestCardHost] = useState<HTMLDivElement | null>(
     null,
   );
@@ -3654,32 +3651,34 @@ export default function ChatView(props: ChatViewProps) {
                     }
                   >
                     <ComposerSurface.Shell contextRow={showComposerContextStrip}>
-                      <ChildThreadApprovals threadRef={activeThreadRef} />
-                      <div
-                        ref={setComposerRequestCardHost}
-                        data-chat-composer-request-host="true"
-                        className="empty:hidden"
-                      />
-                      {hasThreadNow ? (
-                        <div className="ps-2.5 pe-3.25 pt-2">
-                          <ThreadNow
-                            key={routeThreadKey}
-                            attention={attentionNow}
-                            work={workNow}
-                            syncPhase={shownThreadSyncPhase}
-                            goal={goalNow}
-                          />
-                        </div>
-                      ) : null}
-                      {hasQueuedTurns ? queuedRunsControl : null}
-                      {composerTasks?.type === "todo_list" &&
-                      (isWorking ||
-                        composerTasks.steps.some((step) => step.status !== "completed")) ? (
-                        <ComposerTaskStatus
-                          key={composerTasks.planId}
-                          steps={composerTasks.steps}
+                      <ComposerSurface.Top>
+                        <ChildThreadApprovals threadRef={activeThreadRef} />
+                        <div
+                          ref={setComposerRequestCardHost}
+                          data-chat-composer-request-host="true"
+                          className="empty:hidden"
                         />
-                      ) : null}
+                        {hasThreadNow ? (
+                          <div className="flex flex-col gap-1.5">
+                            <ThreadNow
+                              key={routeThreadKey}
+                              attention={attentionNow}
+                              work={workNow}
+                              syncPhase={shownThreadSyncPhase}
+                              goal={goalNow}
+                            />
+                          </div>
+                        ) : null}
+                        {hasQueuedTurns ? queuedRunsControl : null}
+                        {composerTasks?.type === "todo_list" &&
+                        (isWorking ||
+                          composerTasks.steps.some((step) => step.status !== "completed")) ? (
+                          <ComposerTaskStatus
+                            key={composerTasks.planId}
+                            steps={composerTasks.steps}
+                          />
+                        ) : null}
+                      </ComposerSurface.Top>
                       <ComposerSurface.Host
                         inert={queuedRunEdit.isSaving}
                         aria-busy={queuedRunEdit.isSaving}
@@ -3822,7 +3821,6 @@ export default function ChatView(props: ChatViewProps) {
                               onRespondToApproval={onRespondToApprovalStable}
                               requestCardHost={composerRequestCardHost}
                               stashHost={composerStashHost}
-                              trayControlsHost={composerTrayControlsHost}
                               onComposerOverlayHeightChange={publishComposerOverlayHeightStable}
                               permissionsShownInStrip={showComposerContextStrip && !isServerThread}
                               promptRef={promptRef}
@@ -3915,12 +3913,6 @@ export default function ChatView(props: ChatViewProps) {
                                 environmentUnavailable={activeEnvironmentUnavailableState !== null}
                                 afterBranch={
                                   <div ref={setComposerStashHost} className="flex shrink-0" />
-                                }
-                                trailing={
-                                  <div
-                                    ref={setComposerTrayControlsHost}
-                                    className="ms-auto flex min-w-0 flex-1 justify-end"
-                                  />
                                 }
                               />
                             </div>
