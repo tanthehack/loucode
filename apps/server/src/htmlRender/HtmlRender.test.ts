@@ -42,6 +42,7 @@ const layerHtmlRender = (
             executable === undefined
               ? Effect.die("This test has no preview browser.")
               : Effect.succeed(executable),
+          executableNoWait: Effect.die("HTML render waits for the install."),
           installed,
         }),
       ),

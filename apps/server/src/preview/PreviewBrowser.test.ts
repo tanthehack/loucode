@@ -6,6 +6,7 @@ import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Digest from "effect/crypto/Digest";
 import type * as Duration from "effect/Duration";
 import * as DateTime from "effect/DateTime";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Hex from "effect/encoding/Hex";
 import * as FileSystem from "effect/FileSystem";
@@ -81,6 +82,8 @@ const makeHarness = Effect.fn("test.makePreviewBrowser")(function* (
     readonly body?: Stream.Stream<Uint8Array>;
     readonly wait?: Duration.Input;
     readonly unsupported?: boolean;
+    /** False answers a Range request with the whole archive, as some servers do. */
+    readonly honorRange?: boolean;
   } = {},
 ) {
   const fs = yield* FileSystem.FileSystem;
@@ -110,10 +113,21 @@ const makeHarness = Effect.fn("test.makePreviewBrowser")(function* (
       HttpClient.HttpClient,
       HttpClient.make((request) =>
         Effect.sync(() => {
-          requests.push(request.url);
-          const response = HttpClientResponse.fromWeb(request, new Response(null));
+          const range = request.headers.range;
+          requests.push(range === undefined ? request.url : `${request.url} ${range}`);
+          const from =
+            range !== undefined && options.honorRange !== false
+              ? Number(/^bytes=(\d+)-$/.exec(range)?.[1] ?? 0)
+              : 0;
+          const response = HttpClientResponse.fromWeb(
+            request,
+            new Response(null, { status: from > 0 ? 206 : 200 }),
+          );
           return Object.defineProperty(response, "stream", {
-            value: options.body ?? Stream.make(archive.subarray(0, 40), archive.subarray(40)),
+            value:
+              from > 0
+                ? Stream.make(archive.subarray(from))
+                : (options.body ?? Stream.make(archive.subarray(0, 40), archive.subarray(40))),
           });
         }),
       ),
@@ -176,6 +190,49 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("PreviewBrowser",
       expect(yield* fs.readDirectory(installRoot)).toEqual([]);
       yield* browser.executable.pipe(Effect.flip);
       expect(requests).toHaveLength(2);
+    }),
+  );
+
+  it.effect.each([
+    { name: "resumes it with a Range request", honorRange: true, kept: browserArchive },
+    { name: "starts over when the range is ignored", honorRange: false, kept: Buffer.alloc(40) },
+  ])("keeps a partial download across restarts and $name", ({ honorRange, kept }) =>
+    Effect.gen(function* () {
+      const { browser, fs, path, installRoot, requests } = yield* makeHarness({ honorRange });
+      const partial = path.join(installRoot, ".download-1.2.3.zip");
+      yield* fs.makeDirectory(installRoot, { recursive: true });
+      yield* fs.writeFile(partial, kept.subarray(0, 40));
+
+      const executable = yield* browser.executable;
+
+      expect(executable).toBe(path.join(installRoot, "1.2.3", executableName));
+      expect(requests).toEqual([
+        "https://storage.googleapis.com/chrome-headless-shell-fixture.zip bytes=40-",
+      ]);
+      expect(yield* fs.exists(partial)).toBe(false);
+    }),
+  );
+
+  it.effect("answers at once with the progress while an install runs", () =>
+    Effect.gen(function* () {
+      const stalled = yield* Deferred.make<void>();
+      const { browser } = yield* makeHarness({
+        body: Stream.make(browserArchive.subarray(0, 40)).pipe(
+          Stream.concat(Stream.fromEffectDrain(Deferred.succeed(stalled, undefined))),
+          Stream.concat(Stream.never),
+        ),
+      });
+
+      const started = yield* browser.executableNoWait.pipe(Effect.flip);
+      yield* Deferred.await(stalled);
+      const progress = yield* browser.executableNoWait.pipe(Effect.flip);
+
+      expect(started._tag).toBe("PreviewBrowserInstallingError");
+      expect(progress).toMatchObject({
+        _tag: "PreviewBrowserInstallingError",
+        downloadedBytes: 40,
+        totalBytes: browserArchive.byteLength,
+      });
     }),
   );
 

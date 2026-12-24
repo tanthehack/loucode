@@ -78,7 +78,16 @@ const make = Effect.gen(function* () {
         height: input.width === undefined ? frame.height : "auto",
         forceStates: input.forceStates ?? [],
       });
-      const executable = yield* previewBrowser.executable.pipe(Effect.mapError(failed));
+      // An install takes minutes on a slow link, so say so at once rather than hold the call.
+      const executable = yield* previewBrowser.executableNoWait.pipe(
+        Effect.mapError((error) =>
+          error._tag === "PreviewBrowserInstallingError"
+            ? new DesignCaptureError({
+                explanation: `${error.message} A canvas open in the T3 desktop app can take the screenshot now.`,
+              })
+            : failed(error),
+        ),
+      );
       const data = yield* permit
         .withPermits(1)(
           HeadlessChrome.captureDesignPage({
