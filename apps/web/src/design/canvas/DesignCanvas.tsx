@@ -8,6 +8,7 @@ import { CanvasController, type DesignCanvasHandle } from "./CanvasController";
 import { registerDesignFonts, type DesignFontFace } from "./fonts";
 import { frameHostStyle, renderFrame } from "./frameDom";
 import type { CanvasSelection } from "./selection";
+import { TextEditNoticeView, useTextEditing, type TextEdit } from "./text/TextEditing";
 
 export interface DesignCanvasFrame {
   /** Null while loading or when the file can't be read; the frame draws empty. */
@@ -24,13 +25,15 @@ export interface DesignCanvasProps {
   readonly tokens?: { readonly [name: string]: string };
   readonly fonts?: ReadonlyArray<DesignFontFace>;
   readonly onSelectionChange?: (selection: CanvasSelection | null) => void;
+  /** Edits made on the canvas. Without it the canvas is read-only. */
+  readonly onEdit?: (edit: TextEdit) => void;
   readonly ref?: Ref<DesignCanvasHandle>;
 }
 
 const NO_TOKENS: { readonly [name: string]: string } = {};
 const NO_FONTS: ReadonlyArray<DesignFontFace> = [];
 
-/** An infinite canvas drawing one page's frames, each in its own shadow root. Read-only. */
+/** An infinite canvas drawing one page's frames, each in its own shadow root. */
 export function DesignCanvas({
   pageId,
   page,
@@ -38,12 +41,21 @@ export function DesignCanvas({
   tokens = NO_TOKENS,
   fonts = NO_FONTS,
   onSelectionChange,
+  onEdit,
   ref,
 }: DesignCanvasProps) {
   const [controller] = useState(() => new CanvasController());
   useImperativeHandle(ref, () => controller, [controller]);
   const selection = useSyncExternalStore(controller.subscribeSelection, controller.getSelection);
-  const attachViewport = (viewport: HTMLDivElement) => controller.attach(viewport);
+  const textEditing = useTextEditing(controller, frames, onEdit);
+  const attachViewport = (viewport: HTMLDivElement) => {
+    const detachController = controller.attach(viewport);
+    const detachText = textEditing.attach(viewport);
+    return () => {
+      detachText();
+      detachController();
+    };
+  };
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- hands the committed frames to the imperative controller, which prunes the selection and measures outlines in the DOM
   useEffect(() => {
@@ -106,6 +118,7 @@ export function DesignCanvas({
           </Text>
         </div>
       </div>
+      <TextEditNoticeView editing={textEditing} />
     </div>
   );
 }

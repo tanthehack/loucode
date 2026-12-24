@@ -47,3 +47,10 @@ Places where loucode edits upstream T3 Code files (ADR 0021). Fork code lives in
 - `apps/web/src/components/sidebar/SidebarChrome.tsx`: the footer row renders the "Design canvas" entry (`design/canvas/SidebarDesignEntry.tsx`).
 - `apps/server/src/htmlRender/headlessChrome.ts`: `captureDesignPage` (and viewport height, scale and transparent options on `openPage`), so `design_screenshot` renders on the server when no desktop canvas can.
 - `apps/server/src/mcp/McpHttpServer.ts`: provides the design frame renderer to the screenshot tool.
+
+## Design canvas step 1: text editing
+
+- `apps/web/src/design/canvas/CanvasController.ts`: `setTextInput` / `refreshOutlines`, and canvas input skips the element being edited as text.
+- `apps/web/src/design/canvas/DesignCanvas.tsx`: `onEdit` prop, `useTextEditing`, and the text editing notice.
+- `apps/server/src/preview/PreviewBrowser.ts`: the headless browser download resumes across restarts and fails only on a stall; `executableNoWait` answers with progress at once.
+- `apps/server/src/preview/ServerBrowser.test.ts`, `apps/server/src/htmlRender/HtmlRender.test.ts`: their PreviewBrowser fakes add `executableNoWait`.

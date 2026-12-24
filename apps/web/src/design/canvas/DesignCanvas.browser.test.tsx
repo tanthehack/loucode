@@ -75,6 +75,30 @@ describe("DesignCanvas", () => {
     expect(onSelectionChange).toHaveBeenLastCalledWith(null);
   });
 
+  it("edits text in place and saves the session once on Escape", async () => {
+    const onEdit = vi.fn();
+    await using screen = await render(canvas({ onEdit }), { container: sizedContainer() });
+    await userEvent.dblClick(screen.getByText("Plan your week"));
+    await userEvent.keyboard("{ControlOrMeta>}a{/ControlOrMeta}Plan your month");
+    expect(onEdit).not.toHaveBeenCalled();
+    await userEvent.keyboard("{Escape}");
+    await vi.waitFor(() => expect(onEdit).toHaveBeenCalledTimes(1));
+    expect(onEdit).toHaveBeenCalledWith({
+      frameId: "welcome",
+      groupId: expect.stringMatching(/^text:/),
+      ops: [
+        { type: "removeNodes", parentId: "title", index: 0, count: 1 },
+        {
+          type: "insertNodes",
+          parentId: "title",
+          index: 0,
+          nodes: [{ kind: "text", value: "Plan your month" }],
+        },
+      ],
+    });
+    expect(node(screen.container, "welcome", "title").isContentEditable).toBe(false);
+  });
+
   it("mounts a frame for capture at another width with states forced", async () => {
     const ref = createRef<DesignCanvasHandle>();
     await using screen = await render(canvas({ ref }), { container: sizedContainer() });
