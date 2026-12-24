@@ -190,6 +190,7 @@ export class CanvasController implements DesignCanvasHandle, CommandHost {
     string,
     { frame: PageFrame; settle: () => void; timer: ReturnType<typeof setTimeout> }
   >();
+  private textInput: Element | null = null;
 
   attach = (viewport: HTMLDivElement) => {
     this.viewport = viewport;
@@ -213,6 +214,10 @@ export class CanvasController implements DesignCanvasHandle, CommandHost {
       ["keyup", this.onKeyUp as EventListener, options],
       ["blur", this.onBlur, {}],
     ];
+    // While text is edited in place, input inside the editor is the editor's (ADR 0014).
+    for (const entry of listeners) {
+      if (entry[0] !== "wheel") entry[1] = this.outsideTextInput(entry[1]);
+    }
     for (const [type, listener, listenerOptions] of listeners) {
       viewport.addEventListener(type, listener, listenerOptions);
     }
@@ -233,6 +238,21 @@ export class CanvasController implements DesignCanvasHandle, CommandHost {
       this.viewport = null;
     };
   };
+
+  /** The element being edited as text, whose input the canvas leaves alone. */
+  setTextInput = (element: Element | null) => {
+    this.textInput = element;
+  };
+
+  /** Re-measures the outlines, as when typing changes the edited node's size. */
+  refreshOutlines = () => this.syncOutlines();
+
+  private outsideTextInput =
+    (listener: EventListener): EventListener =>
+    (event) => {
+      if (this.textInput && event.composedPath().includes(this.textInput)) return;
+      listener(event);
+    };
 
   registerFrame(frameId: string, host: HTMLElement, view: number | null = null) {
     const key = viewKey(frameId, view);

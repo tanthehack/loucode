@@ -134,6 +134,7 @@ describe("DesignScreenshot.DesignFrameRenderer", () => {
               PreviewBrowser.PreviewBrowser,
               PreviewBrowser.PreviewBrowser.of({
                 executable: Effect.succeed(executable),
+                executableNoWait: Effect.succeed(executable),
                 installed: Effect.succeedSome(executable),
               }),
             ),

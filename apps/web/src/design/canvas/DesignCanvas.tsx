@@ -44,6 +44,7 @@ import {
 } from "./liveWidths";
 import { RESIZE_HANDLES, type ResizeHandle } from "./resizeMath";
 import type { CanvasSelection } from "./selection";
+import { TextEditNoticeView, useTextEditing } from "./text/TextEditing";
 
 export interface DesignCanvasFrame {
   /** Null while loading or when the file can't be read; the frame draws empty. */
@@ -107,7 +108,15 @@ export function DesignCanvas({
   const removeWidth = useLiveWidthsStore((state) => state.remove);
   const docs = [...frames.values()].flatMap((frame) => (frame.doc ? [frame.doc] : []));
   const breakpoints = canvasBreakpoints(themeBreakpoints(tokens), docs);
-  const attachViewport = (viewport: HTMLDivElement) => controller.attach(viewport);
+  const textEditing = useTextEditing(controller, frames, onEdit);
+  const attachViewport = (viewport: HTMLDivElement) => {
+    const detachController = controller.attach(viewport);
+    const detachText = textEditing.attach(viewport);
+    return () => {
+      detachText();
+      detachController();
+    };
+  };
   const widthsOf = (frameId: string) => liveWidths[liveWidthsKey(pageId, frameId)] ?? NO_WIDTHS;
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- hands the committed frames to the imperative controller, which prunes the selection and measures outlines in the DOM before paint
@@ -245,6 +254,7 @@ export function DesignCanvas({
           </Text>
         </div>
       </div>
+      <TextEditNoticeView editing={textEditing} />
     </div>
   );
 }

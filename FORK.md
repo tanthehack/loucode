@@ -53,3 +53,10 @@ Places where loucode edits upstream T3 Code files (ADR 0021). Fork code lives in
 - `packages/contracts/src/designCanvasRpc.ts`: optional `change` (who changed a frame, and whether it was an undo) on frame events, for the agent-edited dot.
 - `apps/server/src/design/DesignCanvas.ts`: fills that `change` in when it publishes frame events.
 - `apps/web/src/components/CommandPalette.tsx`: "Undo design edit" / "Redo design edit" while the Design place is open.
+
+## Design canvas step 1: text editing
+
+- `apps/web/src/design/canvas/CanvasController.ts`: `setTextInput` / `refreshOutlines`, and canvas input skips the element being edited as text.
+- `apps/web/src/design/canvas/DesignCanvas.tsx`: `onEdit` prop, `useTextEditing`, and the text editing notice.
+- `apps/server/src/preview/PreviewBrowser.ts`: the headless browser download resumes across restarts and fails only on a stall; `executableNoWait` answers with progress at once.
+- `apps/server/src/preview/ServerBrowser.test.ts`, `apps/server/src/htmlRender/HtmlRender.test.ts`: their PreviewBrowser fakes add `executableNoWait`.

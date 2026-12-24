@@ -131,6 +131,11 @@ export class PreviewBrowser extends Context.Service<
       string,
       PreviewBrowserInstallError | PreviewBrowserInstallingError | PreviewBrowserUnsupportedError
     >;
+    /** Like `executable`, but answers with the progress at once while an install runs. */
+    readonly executableNoWait: Effect.Effect<
+      string,
+      PreviewBrowserInstallError | PreviewBrowserInstallingError | PreviewBrowserUnsupportedError
+    >;
     readonly installed: Effect.Effect<Option.Option<string>>;
   }
 >()("t3/preview/PreviewBrowser") {}
@@ -142,7 +147,8 @@ export interface PreviewBrowserOptions {
   readonly wait?: Duration.Input;
 }
 
-const DOWNLOAD_TIMEOUT = "15 minutes";
+// The archive is ~100 MB, so a slow link needs far longer than any fixed limit; only a stall fails.
+const DOWNLOAD_STALL_TIMEOUT = "1 minute";
 const STAGING_STALE_AFTER_MS = 60 * 60_000;
 
 const wrapFailure = (detail: string) => (cause: unknown) =>
@@ -194,47 +200,88 @@ export const makePreviewBrowser = Effect.fn("PreviewBrowser.make")(function* (
     );
   };
 
+  const stalled = () =>
+    new PreviewBrowserInstallError({
+      detail:
+        "The download from storage.googleapis.com stalled. Check this machine's network access.",
+    });
+
+  // A partial archive outlives a stopped server and resumes with a Range request. A second
+  // server on a shared home appending to it fails the hash check, and the next try starts over.
   const download = Effect.fn("PreviewBrowser.download")(
     function* (release: PreviewBrowserRelease, archivePath: string) {
-      const response = yield* http
-        .execute(HttpClientRequest.get(release.url))
-        .pipe(Effect.flatMap(HttpClientResponse.filterStatusOk));
-      const contentLength = response.headers["content-length"];
-      const contentEncoding = response.headers["content-encoding"]?.trim().toLowerCase();
-      if (
-        (contentEncoding === undefined || contentEncoding === "identity") &&
-        contentLength !== undefined &&
-        Number(contentLength) !== release.bytes
-      ) {
-        return yield* new PreviewBrowserInstallError({
-          detail: "The download size did not match the pinned release.",
-        });
-      }
-      const hash = NodeCrypto.createHash("sha256");
-      yield* response.stream.pipe(
-        Stream.tap((chunk) =>
-          Effect.suspend(() => {
-            progress.downloadedBytes += chunk.byteLength;
-            if (progress.downloadedBytes > release.bytes) {
-              return Effect.fail(
-                new PreviewBrowserInstallError({
-                  detail: "The download was larger than the pinned release.",
-                }),
-              );
-            }
-            hash.update(chunk);
-            return Effect.void;
-          }),
-        ),
-        Stream.run(fs.sink(archivePath, { flag: "wx", mode: 0o600 })),
+      const kept = yield* fs.stat(archivePath).pipe(
+        Effect.map((info) => Number(info.size)),
+        Effect.orElseSucceed(() => 0),
       );
+      const discard = (detail: string) =>
+        fs
+          .remove(archivePath, { force: true })
+          .pipe(
+            Effect.ignore,
+            Effect.andThen(Effect.fail(new PreviewBrowserInstallError({ detail }))),
+          );
+      let offset = kept <= release.bytes ? kept : 0;
+      let hash = NodeCrypto.createHash("sha256");
+      if (offset > 0) {
+        yield* fs
+          .stream(archivePath)
+          .pipe(Stream.runForEach((chunk) => Effect.sync(() => hash.update(chunk))));
+      }
+      progress.downloadedBytes = offset;
+      if (offset < release.bytes) {
+        const request = HttpClientRequest.get(release.url);
+        const response = yield* http
+          .execute(
+            offset === 0
+              ? request
+              : HttpClientRequest.setHeader(request, "range", `bytes=${offset}-`),
+          )
+          .pipe(
+            Effect.flatMap(HttpClientResponse.filterStatusOk),
+            Effect.timeoutOrElse({
+              duration: DOWNLOAD_STALL_TIMEOUT,
+              orElse: () => Effect.fail(stalled()),
+            }),
+          );
+        if (offset > 0 && response.status !== 206) {
+          offset = 0;
+          hash = NodeCrypto.createHash("sha256");
+          progress.downloadedBytes = 0;
+        }
+        const contentLength = response.headers["content-length"];
+        const contentEncoding = response.headers["content-encoding"]?.trim().toLowerCase();
+        if (
+          (contentEncoding === undefined || contentEncoding === "identity") &&
+          contentLength !== undefined &&
+          Number(contentLength) !== release.bytes - offset
+        ) {
+          return yield* discard("The download size did not match the pinned release.");
+        }
+        yield* response.stream.pipe(
+          Stream.timeoutOrElse({
+            duration: DOWNLOAD_STALL_TIMEOUT,
+            orElse: () => Stream.fail(stalled()),
+          }),
+          Stream.tap((chunk) =>
+            Effect.suspend(() => {
+              progress.downloadedBytes += chunk.byteLength;
+              if (progress.downloadedBytes > release.bytes) {
+                return discard("The download was larger than the pinned release.");
+              }
+              hash.update(chunk);
+              return Effect.void;
+            }),
+          ),
+          Stream.run(fs.sink(archivePath, { flag: offset === 0 ? "w" : "a", mode: 0o600 })),
+        );
+      }
       if (progress.downloadedBytes !== release.bytes || hash.digest("hex") !== release.sha256) {
-        return yield* new PreviewBrowserInstallError({
-          detail: "The download failed its size or SHA-256 check. Nothing was installed.",
-        });
+        return yield* discard(
+          "The download failed its size or SHA-256 check. Nothing was installed.",
+        );
       }
     },
-    Effect.timeout(DOWNLOAD_TIMEOUT),
     Effect.mapError(
       wrapFailure(
         "The download from storage.googleapis.com failed. Check this machine's network access.",
@@ -312,14 +359,17 @@ export const makePreviewBrowser = Effect.fn("PreviewBrowser.make")(function* (
           directory: installRoot,
           prefix: ".install-",
         });
-        const archivePath = path.join(staging, "download.zip");
+        const archivePath = path.join(installRoot, `.download-${release.version}.zip`);
         const unpacked = path.join(staging, "browser");
         yield* download(release, archivePath);
         progress.unpacking = true;
-        yield* extract(release, archivePath, unpacked);
+        yield* extract(release, archivePath, unpacked).pipe(
+          Effect.tapError(() => fs.remove(archivePath, { force: true }).pipe(Effect.ignore)),
+        );
         const destination = path.join(installRoot, release.version);
         yield* fs.remove(destination, { recursive: true, force: true });
         yield* fs.rename(unpacked, destination);
+        yield* fs.remove(archivePath, { force: true });
       }).pipe(Effect.scoped);
       // Shared homes may still use the newest other version or staging directories touched within the last hour.
       const entries = yield* fs.readDirectory(installRoot);
@@ -405,37 +455,41 @@ export const makePreviewBrowser = Effect.fn("PreviewBrowser.make")(function* (
       }),
     );
 
-  const executable = Effect.gen(function* () {
+  /** Null answers with the progress at once instead of waiting on an install in progress. */
+  const executableWithin = Effect.fn("PreviewBrowser.executable")(function* (
+    wait: Duration.Input | null,
+  ) {
     if (release === null) {
       return yield* new PreviewBrowserUnsupportedError({ platform, arch });
     }
     const current = yield* join(release);
+    const installing = () =>
+      new PreviewBrowserInstallingError({
+        downloadedBytes: progress.downloadedBytes,
+        totalBytes: release.bytes,
+        unpacking: progress.unpacking,
+      });
     switch (current._tag) {
       case "installed":
         return current.executable;
       case "failed":
         return yield* current.error;
       case "installing":
+        if (wait === null) return yield* installing();
         return yield* Deferred.await(current.done).pipe(
           Effect.tapError(clearFailure),
-          Effect.timeoutOrElse({
-            duration: wait,
-            orElse: () =>
-              Effect.fail(
-                new PreviewBrowserInstallingError({
-                  downloadedBytes: progress.downloadedBytes,
-                  totalBytes: release.bytes,
-                  unpacking: progress.unpacking,
-                }),
-              ),
-          }),
+          Effect.timeoutOrElse({ duration: wait, orElse: () => Effect.fail(installing()) }),
         );
     }
-  }).pipe(Effect.withSpan("PreviewBrowser.executable"));
+  });
 
   const installed = release === null ? Effect.succeedNone : installedExecutable(release);
 
-  return PreviewBrowser.of({ executable, installed });
+  return PreviewBrowser.of({
+    executable: executableWithin(wait),
+    executableNoWait: executableWithin(null),
+    installed,
+  });
 });
 
 export const layer = Layer.effect(
