@@ -42,6 +42,16 @@ const canvasEntry = (loaded: LoadedFrame): DesignCanvasFrame => {
 
 const NO_SELECTION: ReadonlyArray<CanvasSelection> = [];
 
+/** A node's size in frame pixels, for the inspector: layout size ignores the canvas zoom. */
+export function measureCanvasNode(frameId: DesignFrameId, nodeId: string) {
+  const host = document.querySelector(
+    `[data-design-canvas-slot] [data-canvas-frame="${CSS.escape(frameId)}"]:not([data-canvas-view])`,
+  );
+  const element = host?.shadowRoot?.querySelector(`[data-id="${CSS.escape(nodeId)}"]`);
+  if (!(element instanceof HTMLElement)) return null;
+  return { width: element.offsetWidth, height: element.offsetHeight };
+}
+
 const selectionOnPage = (
   state: Pick<DesignSelectionState, "pageId" | "nodes">,
   pageId: DesignPageId,

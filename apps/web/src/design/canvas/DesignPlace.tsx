@@ -42,7 +42,7 @@ import {
   type DesignCanvasState,
   type LoadedFrame,
 } from "./canvasStore";
-import { CanvasSlot } from "./CanvasSlot";
+import { CanvasSlot, measureCanvasNode } from "./CanvasSlot";
 import {
   checkoutFromRoute,
   designCheckoutKey,
@@ -166,6 +166,7 @@ function DesignPlaceForCheckout(props: {
       }),
     });
 
+  const setViewWidth = (width: number) => useDesignSelectionStore.getState().setViewWidth(width);
   const listedPage = canvas.pages.find((page) => page.pageId === canvas.currentPageId);
   // With Lou's pending edits and in-gesture previews (editing/editPipeline.ts).
   const currentPage = listedPage ? displayedPage(canvas, listedPage) : null;
@@ -286,14 +287,24 @@ function DesignPlaceForCheckout(props: {
             ) : currentPage === null ? (
               <CanvasSlot page={null} />
             ) : (
-              <CanvasSlot page={currentPage} loaded={loaded} tokens={DESIGN_TOKENS} />
+              <CanvasSlot
+                page={currentPage}
+                loaded={loaded}
+                tokens={DESIGN_TOKENS}
+                {...editing.callbacks}
+                onTargetWidthChange={setViewWidth}
+              />
             )}
           </main>
           <aside
             aria-label="Inspector"
             className="flex w-[270px] shrink-0 flex-col border-l border-border"
           >
-            <InspectorPanel controller={controller} editor={editing.editor} />
+            <InspectorPanel
+              controller={controller}
+              editor={editing.editor}
+              measureNode={measureCanvasNode}
+            />
           </aside>
         </div>
       </div>

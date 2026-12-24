@@ -1,6 +1,7 @@
 import type {
   DesignFrameId,
   DesignPageId,
+  DesignStyleState,
   DesignStyleTarget,
 } from "@t3tools/contracts/designCanvas";
 import { canvasBreakpoints, themeBreakpoints } from "@t3tools/design-core/breakpoints";
@@ -152,6 +153,15 @@ export function DesignCanvas({
     return controller.subscribeSelection(() => onSelectionChange(controller.getSelection()));
   }, [controller, onSelectionChange]);
 
+  // The context bar's forced state shows on the selected nodes (ADR 0036).
+  const forcedState = editTarget?.state;
+  const forcedNodesIn = (frameId: string) =>
+    forcedState
+      ? selection
+          .flatMap((entry) => (entry.frameId === frameId && entry.nodeId ? [entry.nodeId] : []))
+          .join(" ")
+      : "";
+
   return (
     <div
       ref={attachViewport}
@@ -164,6 +174,7 @@ export function DesignCanvas({
         {page.frames.map((frame) => {
           const doc = frames.get(frame.id)?.doc ?? null;
           const revision = frames.get(frame.id)?.revision ?? 0;
+          const forced = forcedNodesIn(frame.id);
           const widths = widthsOf(frame.id);
           const offsets = viewOffsets(frame.width, widths);
           return [
@@ -174,6 +185,8 @@ export function DesignCanvas({
               left={frame.x}
               doc={doc}
               revision={revision}
+              forcedState={forcedState}
+              forcedNodes={forced}
               controller={controller}
             />,
             ...widths.map((width, index) => (
@@ -184,6 +197,8 @@ export function DesignCanvas({
                 left={frame.x + offsets[index]!}
                 doc={doc}
                 revision={revision}
+                forcedState={forcedState}
+                forcedNodes={forced}
                 controller={controller}
               />
             )),
@@ -279,6 +294,8 @@ function CanvasFrame({
   left,
   doc,
   revision,
+  forcedState,
+  forcedNodes,
   controller,
 }: {
   frame: PageFrame;
@@ -287,12 +304,21 @@ function CanvasFrame({
   left: number;
   doc: FrameDoc | null;
   revision: number;
+  forcedState: DesignStyleState | undefined;
+  /** Space-separated node ids shown in `forcedState`; a string so unchanged frames keep their DOM. */
+  forcedNodes: string;
   controller: CanvasController;
 }) {
   // Runs again only when this frame's model changes, so other frames keep their DOM. A doc the
   // canvas previewed itself is already on screen, so it isn't drawn again.
   const attach = (host: HTMLDivElement) => {
-    if (!controller.isOwnPreview(frame.id, doc)) renderFrame(host, doc, controller.tokenSheet);
+    const forceStates =
+      forcedState && forcedNodes
+        ? forcedNodes.split(" ").map((nodeId) => ({ nodeId, state: forcedState }))
+        : [];
+    if (!controller.isOwnPreview(frame.id, doc)) {
+      renderFrame(host, doc, controller.tokenSheet, forceStates);
+    }
     return controller.registerFrame(frame.id, host, view);
   };
   return (
