@@ -160,6 +160,16 @@ export const DesignClientRequest = Schema.Union([
 ]);
 export type DesignClientRequest = typeof DesignClientRequest.Type;
 
+/**
+ * A canvas offering to answer agents for its checkout. `canCapture` is false for a client that
+ * can't render screenshots (web, mobile), so the server renders them itself without asking.
+ */
+export const DesignClientConnectInput = Schema.Struct({
+  ...Checkout,
+  canCapture: Schema.optionalKey(Schema.Boolean),
+});
+export type DesignClientConnectInput = typeof DesignClientConnectInput.Type;
+
 export const DesignClientCapture = Schema.Struct({
   mimeType: Schema.Literal("image/png"),
   width: PositiveInt,
@@ -246,7 +256,7 @@ export const DesignCanvasRpcs = [
     stream: true,
   }),
   Rpc.make(DESIGN_CANVAS_WS_METHODS.subscribeDesignClientRequests, {
-    payload: DesignCheckoutInput,
+    payload: DesignClientConnectInput,
     success: DesignClientRequest,
     error: DesignRpcError,
     stream: true,

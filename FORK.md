@@ -41,3 +41,9 @@ Places where loucode edits upstream T3 Code files (ADR 0021). Fork code lives in
 ## Design canvas integration (step 0)
 
 - `packages/client-runtime/src/rpc/client.ts`: lists `subscribeDesignCanvas` and `subscribeDesignClientRequests` as subscriptions, so the place follows them with the shared `subscribe` (resubscribes across reconnects).
+
+## Design canvas step 0 loose ends
+
+- `apps/web/src/components/sidebar/SidebarChrome.tsx`: the footer row renders the "Design canvas" entry (`design/canvas/SidebarDesignEntry.tsx`).
+- `apps/server/src/htmlRender/headlessChrome.ts`: `captureDesignPage` (and viewport height, scale and transparent options on `openPage`), so `design_screenshot` renders on the server when no desktop canvas can.
+- `apps/server/src/mcp/McpHttpServer.ts`: provides the design frame renderer to the screenshot tool.

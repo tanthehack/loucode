@@ -25,6 +25,7 @@ import {
 import { WorkspacePageHeader } from "../../components/WorkspacePageHeader";
 import { isElectron } from "../../env";
 import { useProject } from "../../state/entities";
+import { useEnvironment } from "../../state/environments";
 import {
   answerDesignClientRequests,
   createDesignCanvasSource,
@@ -32,6 +33,7 @@ import {
   type DesignCanvasTarget,
 } from "./canvasSource";
 import {
+  canvasDisplayStatus,
   createDesignCanvasController,
   frameKey,
   type DesignCanvasState,
@@ -48,6 +50,7 @@ import { designPlaceExitHref } from "./designPlaceNavigation";
 import { InspectorPanel } from "./InspectorPanel";
 import { LayersPanel } from "./LayersPanel";
 import { captureDesignScreenshot } from "./screenshot/captureForCheckout";
+import { readDesktopDesignCapture } from "./screenshot/screenshotBridge";
 import { selectionForAgent, useDesignSelectionStore } from "./selectionStore";
 import { ThreadPanel } from "./ThreadPanel";
 
@@ -108,6 +111,8 @@ function DesignPlaceForCheckout(props: {
   const [source] = useState(() => createDesignCanvasSource(target));
   const [controller] = useState(() => createDesignCanvasController(source, search.page ?? null));
   const canvas = useStore(controller.store);
+  const connection = useEnvironment(checkout.environmentId)?.connection ?? null;
+  const status = canvasDisplayStatus(canvas.status, connection);
   const [dockTab, setDockTab] = useState<DockTab>(search.thread ? "thread" : "layers");
   const checkoutKey = designCheckoutKey(checkout);
 
@@ -120,7 +125,7 @@ function DesignPlaceForCheckout(props: {
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- answers agents' selection and screenshot requests over the server's client bridge while the place is open
   useEffect(
     () =>
-      answerDesignClientRequests(target, (request) =>
+      answerDesignClientRequests(target, readDesktopDesignCapture() !== null, (request) =>
         answerAgent(request, controller.store.getState(), source),
       ),
     [target, controller, source],
@@ -234,7 +239,7 @@ function DesignPlaceForCheckout(props: {
                 </TabsList>
               </div>
               <TabsPanel value="layers" className="flex min-h-0 flex-1 flex-col">
-                {canvas.status === "error" ? (
+                {status === "error" ? (
                   <p className="p-3 text-meta text-danger">{canvas.error}</p>
                 ) : (
                   <LayersPanel
@@ -260,7 +265,7 @@ function DesignPlaceForCheckout(props: {
             </Tabs>
           </aside>
           <main aria-label="Canvas" className="flex min-h-0 min-w-0 flex-1 flex-col">
-            {canvas.status === "loading" ? null : canvas.status === "error" ? (
+            {status === "loading" ? null : status === "error" ? (
               <p className="p-6 text-meta text-danger">{canvas.error}</p>
             ) : currentPage === null ? (
               <CanvasSlot page={null} />

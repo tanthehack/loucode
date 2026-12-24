@@ -24,6 +24,7 @@ import {
   useSidebar,
 } from "../ui/sidebar";
 import { PullRequestGlyph } from "../pullRequest/pullRequestIcons";
+import { SidebarDesignEntry } from "../../design/canvas/SidebarDesignEntry";
 import { useOpenLayoutPage } from "../../layout/pageNavigation";
 import { isSidebarUtilityPage, useNavigateToMainApp } from "./mainAppLocation";
 import { SidebarHeaderIconButton } from "./SidebarThreadHeader";
@@ -200,6 +201,7 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
           </div>
         </SidebarMenuItem>
       )}
+      <SidebarDesignEntry />
       <SidebarThreadUndoNotice />
       <SidebarUpdatePill />
     </SidebarMenu>

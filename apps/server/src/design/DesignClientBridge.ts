@@ -1,6 +1,7 @@
 // Agent tools that need what an open canvas shows (Lou's selection, a rendered frame) ask a
 // connected client for it. A client connects per checkout with `subscribeDesignClientRequests`
-// and answers each request with `design.respondClientRequest`. The newest connection answers.
+// and answers each request with `design.respondClientRequest`. The newest connection answers;
+// screenshots go to the newest one that said it can capture.
 import type {
   DesignClientCapture,
   DesignClientRequest,
@@ -59,11 +60,15 @@ export class DesignClientBridge extends Context.Service<
   DesignClientBridge,
   {
     /** A canvas offering to answer for the checkout at `cwd`, until the stream ends. */
-    readonly connect: (cwd: string) => Stream.Stream<DesignClientRequest>;
+    readonly connect: (
+      cwd: string,
+      options: { readonly canCapture: boolean },
+    ) => Stream.Stream<DesignClientRequest>;
     readonly respond: (response: DesignClientResponse) => Effect.Effect<void>;
     readonly getSelection: (
       cwd: string,
     ) => Effect.Effect<DesignGetSelectionResult, DesignClientBridgeError>;
+    /** Fails with `DesignNoCanvasOpenError` straight away when no open canvas can capture. */
     readonly captureFrame: (
       cwd: string,
       input: DesignScreenshotInput,
@@ -75,6 +80,7 @@ type Answer = DesignClientResponse["result"];
 
 interface Connection {
   readonly id: number;
+  readonly canCapture: boolean;
   readonly queue: Queue.Queue<DesignClientRequest>;
 }
 
@@ -90,13 +96,13 @@ const make = Effect.gen(function* () {
   >();
   let sequence = 0;
 
-  const connect: DesignClientBridge["Service"]["connect"] = (cwd) =>
+  const connect: DesignClientBridge["Service"]["connect"] = (cwd, { canCapture }) =>
     Stream.unwrap(
       Effect.gen(function* () {
         const root = path.resolve(cwd);
         const queue = yield* Queue.unbounded<DesignClientRequest>();
         sequence += 1;
-        const connection = { id: sequence, queue };
+        const connection = { id: sequence, canCapture, queue };
         connections.set(root, [...(connections.get(root) ?? []), connection]);
         yield* Effect.addFinalizer(() =>
           Effect.gen(function* () {
@@ -128,9 +134,11 @@ const make = Effect.gen(function* () {
 
   const ask = Effect.fn("DesignClientBridge.ask")(function* (
     cwd: string,
+    needsCapture: boolean,
     request: (requestId: string) => DesignClientRequest,
   ) {
-    const connection = connections.get(path.resolve(cwd))?.at(-1);
+    const open = connections.get(path.resolve(cwd)) ?? [];
+    const connection = needsCapture ? open.findLast((entry) => entry.canCapture) : open.at(-1);
     if (!connection) return yield* new DesignNoCanvasOpenError();
     sequence += 1;
     const requestId = `design-request-${sequence}`;
@@ -154,7 +162,7 @@ const make = Effect.gen(function* () {
   const getSelection: DesignClientBridge["Service"]["getSelection"] = Effect.fn(
     "DesignClientBridge.getSelection",
   )(function* (cwd) {
-    const answer = yield* ask(cwd, (requestId) => ({ requestId, kind: "selection" }));
+    const answer = yield* ask(cwd, false, (requestId) => ({ requestId, kind: "selection" }));
     if (answer.kind !== "selection") {
       return yield* new DesignClientRequestError({ reason: "wrong-answer" });
     }
@@ -164,7 +172,7 @@ const make = Effect.gen(function* () {
   const captureFrame: DesignClientBridge["Service"]["captureFrame"] = Effect.fn(
     "DesignClientBridge.captureFrame",
   )(function* (cwd, input) {
-    const answer = yield* ask(cwd, (requestId) => ({ requestId, kind: "screenshot", input }));
+    const answer = yield* ask(cwd, true, (requestId) => ({ requestId, kind: "screenshot", input }));
     if (answer.kind !== "screenshot") {
       return yield* new DesignClientRequestError({ reason: "wrong-answer" });
     }

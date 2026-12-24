@@ -84,6 +84,7 @@ import {
 } from "./toolkits/design/tools.ts";
 import * as DesignCanvas from "../design/DesignCanvas.ts";
 import * as DesignClientBridge from "../design/DesignClientBridge.ts";
+import * as DesignScreenshot from "../design/DesignScreenshot.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import * as HtmlHandlers from "./toolkits/html/handlers.ts";
 import { HtmlPreviewTool, HtmlPreviewToolkit, HtmlRenderToolkit } from "./toolkits/html/tools.ts";
@@ -813,6 +814,7 @@ const registerDeviceScreenshot = Effect.fn("McpHttpServer.registerDeviceScreensh
 const registerDesignScreenshot = Effect.fn("McpHttpServer.registerDesignScreenshot")(function* () {
   const canvas = yield* DesignCanvas.DesignCanvas;
   const bridge = yield* DesignClientBridge.DesignClientBridge;
+  const renderer = yield* DesignScreenshot.DesignFrameRenderer;
   const threads = yield* ThreadManagementService.ThreadManagementService;
   const projects = yield* ProjectService.ProjectService;
   const built = yield* decodeAsAdvertised(DesignScreenshotToolkit);
@@ -837,6 +839,7 @@ const registerDesignScreenshot = Effect.fn("McpHttpServer.registerDesignScreensh
       effect.pipe(
         Effect.provideService(DesignCanvas.DesignCanvas, canvas),
         Effect.provideService(DesignClientBridge.DesignClientBridge, bridge),
+        Effect.provideService(DesignScreenshot.DesignFrameRenderer, renderer),
         Effect.provideService(ThreadManagementService.ThreadManagementService, threads),
         Effect.provideService(ProjectService.ProjectService, projects),
       ),
@@ -1254,7 +1257,7 @@ export const layerDeviceToolkit = Layer.mergeAll(
 const layerDesignToolkit = Layer.mergeAll(
   toolkitRegistration(DesignStandardToolkit, DesignHandlers.layerStandard),
   imageToolRegistration(registerDesignScreenshot(), DesignHandlers.layerScreenshot),
-);
+).pipe(Layer.provide(DesignScreenshot.layer));
 
 /**
  * `McpServer` for in-process calls, which provide `McpInvocationContext`

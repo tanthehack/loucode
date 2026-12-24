@@ -32,7 +32,7 @@ The design canvas is plain files in this checkout's `design/` folder. Lou sees t
 - New content: `design_create_frame` with initial `html`, then `design_write_html` to add or replace a subtree.
 - Small changes: `design_update_styles`, `design_set_text`, `design_move_nodes`, `design_duplicate_nodes`, `design_delete_nodes`. They are cheaper and safer than rewriting HTML.
 - A frame's name, size or position: `design_update_frame`. Pages: `design_create_page`, `design_rename_page`, `design_reorder_pages`, `design_delete_page`.
-- `design_screenshot` shows a frame as the canvas renders it; pass `width` to see a breakpoint. `design_get_selection` returns what Lou has selected. Both need the canvas open.
+- `design_screenshot` shows a frame as the canvas renders it; pass `width` to see a breakpoint. `design_get_selection` returns what Lou has selected and needs the canvas open.
 
 ## markers
 

@@ -3,9 +3,10 @@ import type { DesignToolError } from "@t3tools/contracts/designCanvas";
 
 import type { DesignCanvasError } from "./DesignCanvas.ts";
 import type { DesignClientBridgeError } from "./DesignClientBridge.ts";
+import type { DesignCaptureError } from "./DesignScreenshot.ts";
 
 export function toDesignToolError(
-  error: DesignCanvasError | DesignClientBridgeError,
+  error: DesignCanvasError | DesignClientBridgeError | DesignCaptureError,
 ): DesignToolError {
   switch (error._tag) {
     case "DesignStaleRevisionError":
@@ -29,6 +30,7 @@ export function toDesignToolError(
       return { code: "unreadable_file", message: error.message };
     case "DesignNoCanvasOpenError":
     case "DesignClientRequestError":
+    case "DesignCaptureError":
       return { code: "not_found", message: error.message };
   }
 }

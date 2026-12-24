@@ -5,6 +5,7 @@ import {
   WS_METHODS,
   type DesignApplyMutationInput,
   type DesignCheckoutInput,
+  type DesignClientConnectInput,
   type DesignReadPageInput,
 } from "@t3tools/contracts";
 import type {
@@ -92,7 +93,10 @@ export const make = Effect.gen(function* () {
     [WS_METHODS.designRespondClientRequest]: bridge.respond,
     [WS_METHODS.subscribeDesignCanvas]: (input: DesignCheckoutInput) =>
       streamInCheckout(input.cwd, canvas.changes(input.cwd)),
-    [WS_METHODS.subscribeDesignClientRequests]: (input: DesignCheckoutInput) =>
-      streamInCheckout(input.cwd, bridge.connect(input.cwd)),
+    [WS_METHODS.subscribeDesignClientRequests]: (input: DesignClientConnectInput) =>
+      streamInCheckout(
+        input.cwd,
+        bridge.connect(input.cwd, { canCapture: input.canCapture ?? false }),
+      ),
   };
 });

@@ -311,6 +311,7 @@ export const SOLAR_BOLD_ICONS = [
   "folder",
   "home-2",
   "info-circle",
+  "palette",
   "pause",
   "pin",
   "play",

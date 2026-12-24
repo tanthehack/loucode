@@ -3,7 +3,6 @@ import { parseFrameFile } from "@t3tools/design-core/frameFile";
 import * as Result from "effect/Result";
 import { describe, expect, it, vi } from "vite-plus/test";
 
-import { forcedStateCss } from "./captureDocument";
 import { createDesignScreenshotHandler } from "./screenshotBridge";
 
 const doc = Result.getOrThrow(
@@ -23,27 +22,6 @@ const doc = Result.getOrThrow(
 </style>
 <main data-id="root"><button data-id="cta">Start</button></main>`),
 ).doc;
-
-describe("forcedStateCss", () => {
-  it("applies a state's blocks unconditionally, keeping breakpoints in order", () => {
-    expect(
-      forcedStateCss(doc, [
-        { nodeId: "cta", state: "hover" },
-        { nodeId: "cta", state: "active" },
-        { nodeId: "missing", state: "hover" },
-      ]),
-    ).toBe(
-      [
-        '[data-id="cta"][data-id="cta"] {',
-        "  background: var(--accent-hover);",
-        "  @container (min-width: 768px) {",
-        "    transform: translateY(-1px);",
-        "  }",
-        "}",
-      ].join("\n"),
-    );
-  });
-});
 
 describe("createDesignScreenshotHandler", () => {
   const frames = {

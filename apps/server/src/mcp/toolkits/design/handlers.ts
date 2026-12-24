@@ -3,6 +3,7 @@ import * as Effect from "effect/Effect";
 
 import * as DesignCanvas from "../../../design/DesignCanvas.ts";
 import * as DesignClientBridge from "../../../design/DesignClientBridge.ts";
+import * as DesignScreenshot from "../../../design/DesignScreenshot.ts";
 import { readDesignGuide } from "../../../design/designGuide.ts";
 import { toDesignToolError } from "../../../design/designToolError.ts";
 import { threadWorkspaceRoot } from "../../../project/threadWorkspaceRoot.ts";
@@ -34,7 +35,9 @@ const inCheckout = <A, R>(
     context: Checkout,
   ) => Effect.Effect<
     A,
-    DesignCanvas.DesignCanvasError | DesignClientBridge.DesignClientBridgeError,
+    | DesignCanvas.DesignCanvasError
+    | DesignClientBridge.DesignClientBridgeError
+    | DesignScreenshot.DesignCaptureError,
     R
   >,
 ) =>
@@ -94,9 +97,8 @@ const screenshotHandlers = {
     inCheckout(({ cwd }) =>
       Effect.gen(function* () {
         const canvas = yield* DesignCanvas.DesignCanvas;
-        const bridge = yield* DesignClientBridge.DesignClientBridge;
         const revision = yield* canvas.frameRevision(cwd, input.pageId, input.frameId);
-        const capture = yield* bridge.captureFrame(cwd, input);
+        const capture = yield* DesignScreenshot.screenshotFrame(cwd, input);
         return { pageId: input.pageId, frameId: input.frameId, revision, ...capture };
       }),
     ),
