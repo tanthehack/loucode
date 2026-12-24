@@ -29,7 +29,7 @@ const doc: FrameDoc = Result.getOrThrow(
   }
 }
 </style>
-<main data-id="root"><section data-id="card"><h2 data-id="title" class="t">Hello <b data-id="b">you</b></h2></section><img data-id="img" src="a.png"><footer data-id="foot"></footer></main>
+<main data-id="root"><section data-id="card"><h2 data-id="title" class="t">Hello <b data-id="b">you</b></h2></section><img data-id="img" src="a.png"><footer data-id="foot"><svg data-id="icon"><path d="M0 0h24"/></svg></footer></main>
 `),
 ).doc;
 
@@ -132,6 +132,11 @@ describe("applyFrameOps", () => {
     [
       "void parent",
       { type: "moveNode", nodeId: "foot", parentId: "img", index: 0 },
+      "not-a-container",
+    ],
+    [
+      "an svg's contents",
+      { type: "insertNodes", parentId: "icon", index: 0, nodes: [{ kind: "text", value: "x" }] },
       "not-a-container",
     ],
     [

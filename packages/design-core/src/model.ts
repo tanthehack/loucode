@@ -34,6 +34,8 @@ export interface ElementNode {
   readonly attributes: { readonly [name: string]: string };
   readonly style: NodeStyle;
   readonly children: ReadonlyArray<DesignNode>;
+  /** Source of the children, kept verbatim instead of as nodes. Set on an opaque element. */
+  readonly markup?: string;
 }
 export interface TextNode {
   readonly kind: "text";
@@ -54,6 +56,7 @@ export const ElementNode = Schema.Struct({
   attributes: Schema.Record(Schema.String, Schema.String),
   style: NodeStyle,
   children: Schema.Array(DesignNodeRef),
+  markup: Schema.optionalKey(Schema.String),
 });
 export const TextNode = Schema.Struct({ kind: Schema.Literal("text"), value: Schema.String });
 export const CommentNode = Schema.Struct({ kind: Schema.Literal("comment"), value: Schema.String });
@@ -81,6 +84,30 @@ export const VOID_ELEMENTS: ReadonlySet<string> = new Set([
   "track",
   "wbr",
 ]);
+
+/** One node each, descendants kept as written without ids, until vector editing (after v1). */
+export const OPAQUE_ELEMENTS: ReadonlySet<string> = new Set(["svg"]);
+
+/** Whether ops may put nodes inside it. */
+export const holdsNodes = (element: ElementNode) =>
+  !VOID_ELEMENTS.has(element.tag) && element.markup === undefined;
+
+const FLEX_OR_GRID = new Set(["flex", "inline-flex", "grid", "inline-grid"]);
+
+/** True when Base sets `display` to flex or grid, where whitespace between children never renders. */
+export function isFlexOrGrid(style: NodeStyle): boolean {
+  const base = style.blocks.find((block) => isSameTarget(block, null, null));
+  const display = base?.declarations.findLast((declaration) => declaration.property === "display");
+  return (
+    display !== undefined &&
+    FLEX_OR_GRID.has(
+      display.value
+        .replace(/!\s*important$/i, "")
+        .trim()
+        .toLowerCase(),
+    )
+  );
+}
 
 export const isSameTarget = (
   block: Pick<StyleBlock, "breakpoint" | "state">,

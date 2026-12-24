@@ -23,7 +23,7 @@ import {
   FrameDoc,
   isSameTarget,
   makeIdGenerator,
-  VOID_ELEMENTS,
+  holdsNodes,
   collectIds,
   findElement,
   type ElementNode,
@@ -295,7 +295,7 @@ function applyFrameOp(
     case "insertNodes": {
       const parent = findElement(root, op.parentId);
       if (!parent) return Result.fail(["node-missing", op.parentId]);
-      if (VOID_ELEMENTS.has(parent.tag)) return Result.fail(["not-a-container", op.parentId]);
+      if (!holdsNodes(parent)) return Result.fail(["not-a-container", op.parentId]);
       if (op.index > parent.children.length)
         return Result.fail(["index-out-of-range", op.parentId]);
       const duplicate = duplicateIdIn(op.nodes, collectIds(root));
@@ -334,7 +334,7 @@ function applyFrameOp(
       const node = from.parent.children[from.index] as ElementNode;
       const target = findElement(root, op.parentId);
       if (!target) return Result.fail(["node-missing", op.parentId]);
-      if (VOID_ELEMENTS.has(target.tag)) return Result.fail(["not-a-container", op.parentId]);
+      if (!holdsNodes(target)) return Result.fail(["not-a-container", op.parentId]);
       if (findElement(node, op.parentId)) return Result.fail(["move-into-self", op.nodeId]);
       const detached = updateElement(root, from.parent.id, (element) => ({
         ...element,

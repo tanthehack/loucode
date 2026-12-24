@@ -71,8 +71,9 @@ describe("frame file round trip", () => {
     ["token vars", TOKENS],
     ["text content", TEXT],
   ])("writes %s back byte for byte with no issues", (_name, source) => {
-    const { doc, issues } = parse(source);
+    const { doc, issues, canRewrite } = parse(source);
     expect(issues).toEqual([]);
+    expect(canRewrite).toBe(true);
     expect(serializeFrameFile(doc)).toBe(source);
   });
 
@@ -110,13 +111,45 @@ describe("frame file round trip", () => {
       "--border",
     ]);
   });
+});
 
-  it("keeps SVG case and namespaced attributes", () => {
-    const source = `<style>
+describe("svg", () => {
+  const ICON = `<style>
+[data-id="icon"] {
+  width: 16px;
+  color: var(--text);
+}
 </style>
-<svg data-id="icon" viewBox="0 0 24 24"><linearGradient data-id="g"></linearGradient><use data-id="u" xlink:href="#a"></use></svg>
+<button data-id="root"><svg data-id="icon" viewBox="0 0 24 24" fill="none">
+  <path d="M5 12h14" stroke="currentColor" stroke-width="2"/>
+  <circle cx="12" cy="12" r="3" style="fill: red"/>
+</svg></button>
 `;
-    expect(serializeFrameFile(parse(source).doc)).toBe(source);
+
+  it("is one node, its contents kept as written without ids", () => {
+    const { doc, issues } = parse(ICON);
+    expect(issues).toEqual([]);
+    expect(serializeFrameFile(doc)).toBe(ICON);
+    const icon = findElement(doc.root, "icon")!;
+    expect(icon.children).toEqual([]);
+    expect(icon.markup).toContain('<path d="M5 12h14" stroke="currentColor" stroke-width="2"/>');
+  });
+
+  it("keeps ids inside it as written without making them nodes", () => {
+    const source = `<style>
+[data-id="dot"] {
+  fill: red;
+}
+</style>
+<div data-id="root"><svg data-id="icon" viewBox="0 0 24 24"><linearGradient data-id="g"></linearGradient><use data-id="dot" xlink:href="#a"/><path data-id="dot"/></svg><i></i></div>
+`;
+    const { doc, issues } = parse(source);
+    expect(findElement(doc.root, "dot")).toBeUndefined();
+    expect(issues.map((entry) => [entry.kind, entry.code, entry.nodeId])).toEqual([
+      ["kept", "orphan-style", undefined],
+      ["normalised", "assigned-id", "n1"],
+    ]);
+    expect(serializeFrameFile(doc)).toBe(source.replace("<i>", '<i data-id="n1">'));
   });
 });
 
@@ -201,8 +234,9 @@ describe("constructs the model doesn't hold", () => {
   });
 
   it("reports what a rewrite would lose instead of losing it quietly", () => {
-    const { issues } = parse(`<!-- frame: home -->
+    const { issues, canRewrite } = parse(`<!-- frame: home -->
 <html lang="en"><body class="x"><style></style><div data-id="root"></div>stray text</body></html>`);
+    expect(canRewrite).toBe(false);
     expect(issues.filter((entry) => entry.kind === "dropped").map((entry) => entry.code)).toEqual([
       "document-wrapper",
       "top-level-content",

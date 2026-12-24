@@ -1,6 +1,7 @@
 // Frame files (ADR 0020): plain HTML with one <style> block, one rule per node keyed by
 // `[data-id="…"]`, states and breakpoints nested inside it. Parsing never drops anything
-// silently: what the model can't hold is kept verbatim or reported as an issue.
+// silently: what the model can't hold is kept verbatim or reported as an issue. An <svg> is one
+// node; everything inside it is kept as written and needs no data-id.
 import {
   DesignNodeId,
   type DesignFrameIssue,
@@ -8,7 +9,7 @@ import {
 } from "@t3tools/contracts/designCanvas";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
-import { parseFragment, type DefaultTreeAdapterTypes } from "parse5";
+import { parseFragment, serialize, type DefaultTreeAdapterTypes } from "parse5";
 
 import {
   breakpointOfPrelude,
@@ -21,6 +22,7 @@ import {
 import {
   compareBlocks,
   makeIdGenerator,
+  OPAQUE_ELEMENTS,
   VOID_ELEMENTS,
   walkElements,
   type Declaration,
@@ -50,7 +52,12 @@ export class DesignFrameFileError extends Schema.TaggedError<DesignFrameFileErro
 export interface FrameParse {
   readonly doc: FrameDoc;
   readonly issues: ReadonlyArray<DesignFrameIssue>;
+  /** False when writing `doc` back would lose something. Leave the file and report the issues. */
+  readonly canRewrite: boolean;
 }
+
+const canRewrite = (issues: ReadonlyArray<DesignFrameIssue>) =>
+  !issues.some((entry) => entry.kind === "dropped");
 
 export interface FragmentParse {
   readonly nodes: ReadonlyArray<DesignNode>;
@@ -247,7 +254,7 @@ function readStyleSheet(
       issue({
         kind: "kept",
         code: "orphan-style",
-        message: `Kept the rule for "${id}" as written; no element has that data-id.`,
+        message: `Kept the rule for "${id}" as written; no node has that data-id.`,
       });
       continue;
     }
@@ -268,29 +275,50 @@ function readStyleSheet(
 }
 
 interface TopLevel {
+  readonly source: string;
   readonly styles: string[];
   readonly nodes: P5Child[];
 }
 
 function splitTopLevel(html: string): TopLevel {
-  const fragment = parseFragment(html);
+  const fragment = parseFragment(html, { sourceCodeLocationInfo: true });
   const styles: string[] = [];
   const nodes: P5Child[] = [];
   for (const child of fragment.childNodes) {
     if (isElement(child) && child.tagName === "style") styles.push(textOf(child));
     else nodes.push(child);
   }
-  return { styles, nodes };
+  return { source: html, styles, nodes };
 }
 
-function collectSourceIds(nodes: ReadonlyArray<P5Child>, into = new Set<string>()) {
+const dataIdOf = (element: P5Element) =>
+  element.attrs.find((attr) => attr.name === "data-id" && !attr.prefix)?.value;
+
+/** Ids of nodes, or with `insideOpaque` every data-id in the source. */
+function collectSourceIds(
+  nodes: ReadonlyArray<P5Child>,
+  insideOpaque: boolean,
+  into = new Set<string>(),
+) {
   for (const node of nodes) {
     if (!isElement(node)) continue;
-    const id = node.attrs.find((attr) => attr.name === "data-id" && !attr.prefix)?.value;
+    const id = dataIdOf(node);
     if (id !== undefined) into.add(id);
-    collectSourceIds(childNodesOf(node), into);
+    if (insideOpaque || !OPAQUE_ELEMENTS.has(node.tagName)) {
+      collectSourceIds(childNodesOf(node), insideOpaque, into);
+    }
   }
   return into;
+}
+
+/** The children's source text exactly as written. */
+function innerSource(element: P5Element, source: string): string {
+  const location = element.sourceCodeLocation;
+  if (!location?.startTag) return serialize(element);
+  return source.slice(
+    location.startTag.endOffset,
+    location.endTag?.startOffset ?? location.endOffset,
+  );
 }
 
 function convertNodes(
@@ -305,13 +333,13 @@ function convertNodes(
       message: `Merged ${top.styles.length} <style> blocks into one.`,
     });
   }
-  const sourceIds = collectSourceIds(top.nodes);
+  const sourceIds = collectSourceIds(top.nodes, false);
   const sheet = readStyleSheet(top.styles.join("\n"), sourceIds, issue);
-  const nextId = makeIdGenerator(new Set([...takenIds, ...[...sourceIds].filter(isValidNodeId)]));
+  const nextId = makeIdGenerator(new Set([...takenIds, ...collectSourceIds(top.nodes, true)]));
   const seen = new Set<string>();
 
   const convertElement = (element: P5Element): ElementNode => {
-    const original = element.attrs.find((attr) => attr.name === "data-id" && !attr.prefix)?.value;
+    const original = dataIdOf(element);
     let id: string;
     if (original === undefined) {
       id = nextId();
@@ -380,14 +408,16 @@ function convertNodes(
         nodeId: id,
       });
     }
-    return {
-      kind: "element",
+    const base = {
+      kind: "element" as const,
       id,
       tag: element.tagName,
       attributes,
       style: finishStyle(style),
-      children: childNodesOf(element).flatMap(convertChild),
     };
+    return OPAQUE_ELEMENTS.has(element.tagName)
+      ? { ...base, children: [], markup: innerSource(element, top.source) }
+      : { ...base, children: childNodesOf(element).flatMap(convertChild) };
   };
 
   const convertChild = (node: P5Child): DesignNode[] => {
@@ -438,12 +468,12 @@ export function parseFrameFile(source: string): Result.Result<FrameParse, Design
       message: `"${text.trim().slice(0, 40)}" sits outside the root element and would be lost.`,
     });
   }
-  const { nodes, raw } = convertNodes({ styles: top.styles, nodes: elements }, new Set(), issue);
+  const { nodes, raw } = convertNodes({ ...top, nodes: elements }, new Set(), issue);
   const root = nodes[0];
   if (root?.kind !== "element") {
     return Result.fail(new DesignFrameFileError({ reason: "no-root-element", tags: [] }));
   }
-  return Result.succeed({ doc: { root, raw: [...raw] }, issues });
+  return Result.succeed({ doc: { root, raw: [...raw] }, issues, canRewrite: canRewrite(issues) });
 }
 
 /**
@@ -508,6 +538,7 @@ function serializeNodeHtml(node: DesignNode, rawText = false): string {
     .join("");
   const open = `<${node.tag} data-id="${node.id}"${attributes}>`;
   if (VOID_ELEMENTS.has(node.tag)) return open;
+  if (node.markup !== undefined) return `${open}${node.markup}</${node.tag}>`;
   const childRaw = RAW_TEXT.has(node.tag);
   return `${open}${node.children.map((child) => serializeNodeHtml(child, childRaw)).join("")}</${node.tag}>`;
 }

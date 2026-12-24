@@ -1,5 +1,6 @@
 // `design/<pageId>/page.json`: frame metadata for one page (ADR 0020). Frame content lives in
 // `design/<pageId>/<frameId>.html`, so moving a frame on the canvas never touches its HTML.
+// `design/pages.json` holds the page order.
 import {
   DesignCanvasCoordinate,
   DesignFrameHeight,
@@ -48,7 +49,10 @@ export const PageFrame = Schema.Struct({
 });
 export type PageFrame = typeof PageFrame.Type;
 
-/** Frames are listed in canvas paint order: later frames draw on top. */
+/**
+ * Frames are listed in canvas paint order: later frames draw on top. Side-by-side preview
+ * widths (ADR 0015) are app state, not saved here.
+ */
 export const PageFile = Schema.Struct({
   version: Schema.Literal(1),
   name: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(120)),
@@ -73,3 +77,37 @@ const encodePage = Schema.encodeSync(PageFile);
 
 /** Keys come out in schema order so the file diffs cleanly. */
 export const encodePageFile = (page: PageFile) => `${JSON.stringify(encodePage(page), null, 2)}\n`;
+
+/** `design/pages.json`: the order pages are listed in. */
+export const PagesFile = Schema.Struct({
+  version: Schema.Literal(1),
+  pages: Schema.Array(DesignPageId).check(
+    Schema.makeFilter((pages) =>
+      new Set(pages).size === pages.length ? true : "Each page id may appear once.",
+    ),
+  ),
+});
+export type PagesFile = typeof PagesFile.Type;
+
+export const decodePagesFile = Schema.decodeUnknownResult(Schema.fromJsonString(PagesFile), {
+  onExcessProperty: "error",
+});
+
+const encodePages = Schema.encodeSync(PagesFile);
+
+export const encodePagesFile = (pages: PagesFile) =>
+  `${JSON.stringify(encodePages(pages), null, 2)}\n`;
+
+/**
+ * Page folders in listing order: as `pages.json` orders them, then folders it doesn't name
+ * (made by hand or another tool) by id. Ids without a folder are skipped.
+ */
+export function orderPageIds(
+  pages: PagesFile | null,
+  folders: ReadonlyArray<DesignPageId>,
+): ReadonlyArray<DesignPageId> {
+  const present = new Set(folders);
+  const listed = (pages?.pages ?? []).filter((id) => present.has(id));
+  const named = new Set(listed);
+  return [...listed, ...folders.filter((id) => !named.has(id)).toSorted()];
+}

@@ -1,7 +1,13 @@
 import * as Result from "effect/Result";
 import { describe, expect, it } from "vite-plus/test";
 
-import { decodePageFile, encodePageFile } from "./pageFile.ts";
+import {
+  decodePageFile,
+  decodePagesFile,
+  encodePageFile,
+  encodePagesFile,
+  orderPageIds,
+} from "./pageFile.ts";
 
 const PAGE_JSON = `{
   "version": 1,
@@ -62,5 +68,37 @@ describe("page.json", () => {
     ["a frame id that isn't a file name", PAGE_JSON.replace('"id": "plan"', '"id": "Plan B"')],
   ])("refuses %s", (_name, text) => {
     expect(Result.isFailure(decodePageFile(text))).toBe(true);
+  });
+});
+
+describe("pages.json", () => {
+  const PAGES_JSON = `{
+  "version": 1,
+  "pages": [
+    "onboarding",
+    "settings"
+  ]
+}
+`;
+
+  it("round-trips byte for byte", () => {
+    expect(encodePagesFile(Result.getOrThrow(decodePagesFile(PAGES_JSON)))).toBe(PAGES_JSON);
+  });
+
+  it.each([
+    ["an unknown key", PAGES_JSON.replace('"version": 1', '"version": 1, "current": "settings"')],
+    ["a repeated page id", PAGES_JSON.replace('"settings"', '"onboarding"')],
+  ])("refuses %s", (_name, text) => {
+    expect(Result.isFailure(decodePagesFile(text))).toBe(true);
+  });
+
+  it("lists folders in its order, then unlisted folders by id, skipping missing ones", () => {
+    const pages = Result.getOrThrow(decodePagesFile(PAGES_JSON));
+    expect(orderPageIds(pages, ["zeta", "settings", "alpha"])).toEqual([
+      "settings",
+      "alpha",
+      "zeta",
+    ]);
+    expect(orderPageIds(null, ["b", "a"])).toEqual(["a", "b"]);
   });
 });

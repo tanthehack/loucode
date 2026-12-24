@@ -16,7 +16,7 @@ export type DesignFrameId = typeof DesignFrameId.Type;
 export const DesignNodeId = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_-]{1,64}$/));
 export type DesignNodeId = typeof DesignNodeId.Type;
 
-/** Counts every applied change to one frame (or one page.json). */
+/** Counts every applied change to one frame, one page.json, or pages.json. */
 export const DesignRevision = NonNegativeInt;
 export type DesignRevision = typeof DesignRevision.Type;
 
@@ -87,12 +87,21 @@ export const DesignFrameIssue = Schema.Struct({
 });
 export type DesignFrameIssue = typeof DesignFrameIssue.Type;
 
-/** Who is working on a frame. The canvas belongs to the checkout, so this names a thread. */
+/** The canvas belongs to the checkout, so a marker names a thread, or the user (Lou). */
+export const DesignMarkerHolder = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("thread"), threadId: ThreadId }),
+  Schema.Struct({ kind: Schema.Literal("user") }),
+]);
+export type DesignMarkerHolder = typeof DesignMarkerHolder.Type;
+
+/**
+ * Who is working on a frame. A thread's lock refuses edits from every other thread. The user's
+ * lock refuses every agent's edits, and only the user can clear it.
+ */
 export const DesignWorkingOnMarker = Schema.Struct({
   pageId: DesignPageId,
   frameId: DesignFrameId,
-  threadId: ThreadId,
-  /** A locked frame refuses edits from every other thread until cleared. */
+  holder: DesignMarkerHolder,
   locked: Schema.Boolean,
   note: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(200))),
   since: IsoDateTime,
@@ -111,6 +120,7 @@ export const DesignToolError = Schema.Union([
     message: Schema.String,
     marker: DesignWorkingOnMarker,
   }),
+  /** unreadable_file also covers a file with "dropped" issues: it isn't rewritten until fixed. */
   Schema.Struct({
     code: Schema.Literals(["not_found", "invalid_edit", "unreadable_file"]),
     message: Schema.String,
@@ -142,6 +152,14 @@ const PageEdit = {
   mutationId: Schema.optionalKey(DesignMutationId),
 };
 
+/** pages.json edits name the revision they read, like frame and page edits. */
+const PagesEdit = {
+  expectedPagesRevision: DesignRevision,
+  mutationId: Schema.optionalKey(DesignMutationId),
+};
+
+const PageName = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(120));
+
 const Html = Schema.String.check(Schema.isMaxLength(512 * 1024));
 
 /** Values are CSS as written in the file (`var(--surface)`, `16px`). Null removes it. */
@@ -165,13 +183,16 @@ export const DesignFrameSummary = Schema.Struct({
   width: DesignFrameWidth,
   height: DesignFrameHeight,
   revision: DesignRevision,
-  workingOn: Schema.optionalKey(DesignWorkingOnMarker),
+  /** A thread's marker and the user's lock can both be on one frame. */
+  workingOn: Schema.optionalKey(Schema.Array(DesignWorkingOnMarker)),
   /** Present when the file has something the canvas couldn't read cleanly. */
   issueCount: Schema.optionalKey(NonNegativeInt),
 });
 export type DesignFrameSummary = typeof DesignFrameSummary.Type;
 
 export const DesignListPagesResult = Schema.Struct({
+  pagesRevision: DesignRevision,
+  /** In pages.json order. */
   pages: Schema.Array(
     Schema.Struct({
       pageId: DesignPageId,
@@ -182,6 +203,52 @@ export const DesignListPagesResult = Schema.Struct({
   ),
 });
 export type DesignListPagesResult = typeof DesignListPagesResult.Type;
+
+// design_create_page / design_rename_page / design_delete_page / design_reorder_pages
+
+export const DesignCreatePageInput = Schema.Struct({
+  ...PagesEdit,
+  pageId: Schema.optionalKey(
+    DesignPageId.annotate({ description: "Folder name. Derived from name if omitted." }),
+  ),
+  name: PageName,
+  index: Schema.optionalKey(NonNegativeInt.annotate({ description: "Omit to add at the end." })),
+});
+export type DesignCreatePageInput = typeof DesignCreatePageInput.Type;
+
+export const DesignCreatePageResult = Schema.Struct({
+  pageId: DesignPageId,
+  pageRevision: DesignRevision,
+  pagesRevision: DesignRevision,
+});
+export type DesignCreatePageResult = typeof DesignCreatePageResult.Type;
+
+/** The name lives in the page's page.json; the id (folder name) never changes. */
+export const DesignRenamePageInput = Schema.Struct({
+  ...PageEdit,
+  name: PageName,
+});
+export type DesignRenamePageInput = typeof DesignRenamePageInput.Type;
+
+/** Removes the page folder with its frames. Both revisions must match, so nothing goes unseen. */
+export const DesignDeletePageInput = Schema.Struct({
+  ...PageEdit,
+  expectedPagesRevision: DesignRevision,
+});
+export type DesignDeletePageInput = typeof DesignDeletePageInput.Type;
+
+export const DesignReorderPagesInput = Schema.Struct({
+  ...PagesEdit,
+  pageIds: Schema.Array(DesignPageId).annotate({
+    description: "Every page id, in the new order.",
+  }),
+});
+export type DesignReorderPagesInput = typeof DesignReorderPagesInput.Type;
+
+export const DesignPagesEditResult = Schema.Struct({
+  pagesRevision: DesignRevision,
+});
+export type DesignPagesEditResult = typeof DesignPagesEditResult.Type;
 
 // design_read_frame
 
@@ -448,11 +515,20 @@ export type DesignSetWorkingOnInput = typeof DesignSetWorkingOnInput.Type;
 export const DesignClearWorkingOnInput = Schema.Struct({
   frames: Schema.optionalKey(
     Schema.Array(Schema.Struct(FrameRef)).annotate({
-      description: "Omit to clear every marker this thread holds.",
+      description: "Omit to clear every marker this thread holds. The user's locks stay.",
     }),
   ),
 });
 export type DesignClearWorkingOnInput = typeof DesignClearWorkingOnInput.Type;
+
+/** The canvas UI sets and clears the user's lock. Not an agent tool. */
+export const DesignSetUserLockInput = Schema.Struct({
+  pageId: DesignPageId,
+  frameIds: Schema.Array(DesignFrameId).check(Schema.isMinLength(1), Schema.isMaxLength(50)),
+  locked: Schema.Boolean,
+  note: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(200))),
+});
+export type DesignSetUserLockInput = typeof DesignSetUserLockInput.Type;
 
 export const DesignWorkingOnResult = Schema.Struct({
   markers: Schema.Array(DesignWorkingOnMarker),
@@ -478,3 +554,20 @@ export const DesignGetSelectionResult = Schema.Struct({
   target: DesignStyleTarget,
 });
 export type DesignGetSelectionResult = typeof DesignGetSelectionResult.Type;
+
+// design_get_guide
+
+export const DesignGetGuideInput = Schema.Struct({
+  topic: Schema.optionalKey(
+    Schema.String.check(Schema.isMaxLength(64)).annotate({
+      description: "Omit for the overview, which lists the topics.",
+    }),
+  ),
+});
+export type DesignGetGuideInput = typeof DesignGetGuideInput.Type;
+
+/** The canvas guide for agents (ADR 0018). */
+export const DesignGetGuideResult = Schema.Struct({
+  markdown: Schema.String,
+});
+export type DesignGetGuideResult = typeof DesignGetGuideResult.Type;
