@@ -11,6 +11,10 @@
       "types": "./src/frameFile.ts",
       "import": "./src/frameFile.ts"
     },
+    "./frameCss": {
+      "types": "./src/frameCss.ts",
+      "import": "./src/frameCss.ts"
+    },
     "./pageFile": {
       "types": "./src/pageFile.ts",
       "import": "./src/pageFile.ts"

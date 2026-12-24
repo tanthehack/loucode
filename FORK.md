@@ -1,6 +1,6 @@
 # Fork seams
 
-Places where loucode edits upstream T3 Code files. Fork code lives in its own folders; these are the small hooks into existing files.
+Places where loucode edits upstream T3 Code files (ADR 0021). Fork code lives in its own folders; these are the small hooks into existing files. One line each: file, why.
 
 ## Design canvas server
 
@@ -17,3 +17,9 @@ Places where loucode edits upstream T3 Code files. Fork code lives in its own fo
 - `packages/contracts/src/rpc.ts`: adds the design methods to `WS_METHODS` and `WsRpcGroup`.
 - `packages/contracts/src/index.ts`: exports `designCanvasRpc.ts`.
 - `packages/contracts/src/clientRpcPermissions.ts`: design edits need filesystem write.
+
+## Design canvas renderer
+
+- `apps/web/package.json`: depends on `@t3tools/design-core` for the canvas renderer.
+- `apps/web/src/components/design-system/DesignSystemPage.tsx`: renders the dev-only design canvas showcase section.
+- `apps/web/src/components/design-system/DesignSystemSidebarNav.tsx`: links the showcase section.

@@ -29,6 +29,7 @@ const CATALOG_SECTIONS = [
   { id: "feedback", label: "Feedback" },
   { id: "worklog", label: "Work log" },
   { id: "composer", label: "Composer parts" },
+  { id: "design-canvas", label: "Design canvas" },
 ] as const;
 
 /** The catalog sections in the app sidebar. */
