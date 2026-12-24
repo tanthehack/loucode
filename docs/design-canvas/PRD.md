@@ -34,7 +34,7 @@ After v1: vector editing (pen tool, path editing, boolean operations on SVG node
 
 | Area | Decision | ADR |
 |---|---|---|
-| Where it lives | A full loucode Electron build with its own server and data folder. Not a T3 custom frontend. Editing is desktop-only; web and mobile get read-only views. | 0001 |
+| Where it lives | A full loucode Electron build with its own server and data folder; the canvas is a place per checkout. Not a T3 custom frontend. Editing is desktop-only; web and mobile get read-only views. | 0001 |
 | Document model | HTML/CSS is the source of truth | 0002 |
 | Storage | Repo-first `design/` folder plus a personal scratch library | 0003 |
 | Users | Solo: Lou plus agents, with per-frame "working on" markers and locks | 0004 |
@@ -56,6 +56,7 @@ After v1: vector editing (pen tool, path editing, boolean operations on SVG node
 | Frame files | HTML plus one `<style>` block, nested states and breakpoints; `page.json` per page | 0020 |
 | Upstream sync | Canvas walled off; weekly upstream merge as a PR, tested in a Nightly build first | 0021 |
 | Build process | Steps in order; contracts first; parallel agents with an orchestrator and cross-review | 0022 |
+| Getting to the canvas | A project place per checkout, reached from the rail; threads in that checkout share it, with a thread switcher in the Thread tab | 0034 |
 
 Extra: a static build of `design/` gives every branch a design preview through the project's existing preview deploys.
 
@@ -65,7 +66,6 @@ Agents must not fill these in with a guess. Ask Lou.
 
 - **loucode's own design system and visual identity.** Lou wants a new one, separate from T3's. Being worked on now in the "loucode: design system and layout" thread. Decided so far: keep the structure of Maria's redesign with an entirely different visual style, carried in tokens (ADR 0023). Character: a quiet dark pro tool (ADR 0024). Surfaces: neutral charcoal, no pure black (ADR 0025). Accent: monochrome chrome, blue only for selection, violet for agents (ADR 0026). UI type: the system font (ADR 0027). Shape: round, squircle corners (ADR 0028). Density: compact canvas tools, comfortable reading surfaces, plus a density mode (ADR 0029). Icons: Solar, Linear style; TuffUI as a reference for agent components (ADR 0032). Borderless layers and one signal per element (ADR 0033). The tokens and components are being drawn in the Paper file "loucode", on the "Design system" page.
 - **loucode's app layout.** Where the canvas, thread, layers, inspector and the rest sit. Being worked on in the "loucode: design system and layout" thread. Decided so far: sidebar to a rail, Layers|Thread on the left, canvas in the middle, inspector on the right (ADR 0030); panels are tabs you drag between two docks (ADR 0031). This replaces the site-first toggle's arrangement.
-- **How you get to the canvas, and which thread its Thread tab shows.** Options: the canvas lives inside a thread; the canvas is a project place with a "Design" entry in the rail and a thread switcher in the Thread tab (recommended, and it would mean rewording ADR 0001); or that, plus more than one thread open at once. The Paper screens assume the second option for now.
 - **Fonts.** Where they come from: project fonts, Google Fonts, local files.
 - **Vector editing details.** After v1.
 - **How an ask gets closed** in the Asks feature. That belongs to the separate Asks work, not this spec.

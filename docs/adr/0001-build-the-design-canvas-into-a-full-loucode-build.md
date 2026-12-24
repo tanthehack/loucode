@@ -9,7 +9,7 @@ Lou wants Claude and their skills inside a design tool. Options were injecting a
 
 ## Decision
 
-The canvas is a new right-panel surface in loucode. loucode ships as a full Electron build with its own server, so the canvas's server-side code (file access, watching, screenshots, agent tools) lives in `apps/server/src/mcp/toolkits/design`. Custom frontends are not used for loucode; Lou uses them only in T3 Code.
+The canvas is a new place in loucode, one per checkout (ADR 0034). loucode ships as a full Electron build with its own server, so the canvas's server-side code (file access, watching, screenshots, agent tools) lives in `apps/server/src/mcp/toolkits/design`. Custom frontends are not used for loucode; Lou uses them only in T3 Code.
 
 loucode uses its own data folder and never shares the installed T3's threads database. Canvas editing is desktop-only (loucode runs Chromium); web and mobile clients get read-only views.
 
