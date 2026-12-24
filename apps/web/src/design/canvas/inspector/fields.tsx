@@ -148,6 +148,12 @@ export function CssNumberField(props: CssFieldProps) {
         <NumberFieldInput
           aria-label={props.ariaLabel}
           placeholder={display.kind === "mixed" ? "Mixed" : undefined}
+          // The number field commits on blur only; Enter commits here and keeps focus.
+          onKeyDown={(event) => {
+            if (event.key !== "Enter" || draft === undefined) return;
+            setDraft(undefined);
+            props.onCommit(draft === null ? null : formatLength(draft, shownUnit), false);
+          }}
         />
         {shownUnit && display.kind !== "mixed" ? (
           <NumberFieldUnit>{shownUnit}</NumberFieldUnit>

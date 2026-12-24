@@ -2,9 +2,15 @@ import {
   EnvironmentRegistry,
   type EnvironmentSupervisor,
 } from "@t3tools/client-runtime/connection";
-import { request, requestGuarded, subscribe } from "@t3tools/client-runtime/rpc";
-import { followStreamInEnvironment } from "@t3tools/client-runtime/state/runtime";
+import { request, subscribe } from "@t3tools/client-runtime/rpc";
 import {
+  createEnvironmentRpcCommand,
+  followStreamInEnvironment,
+  squashAtomCommandFailure,
+} from "@t3tools/client-runtime/state/runtime";
+import {
+  DesignCanvasRpcError,
+  EnvironmentAuthorizationError,
   WS_METHODS,
   type DesignApplyMutationInput,
   type DesignClientRequest,
@@ -25,6 +31,7 @@ import type {
 } from "@t3tools/contracts/designCanvas";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
+import * as Schema from "effect/Schema";
 import { AtomRegistry } from "effect/reactivity";
 import * as Stream from "effect/Stream";
 
@@ -139,28 +146,45 @@ const refused = (message: string): DesignMutationOutcome => ({
   failure: { code: "invalid_edit", message },
 });
 
+const isDesignRpcError = Schema.is(DesignCanvasRpcError);
+const isAuthorizationError = Schema.is(EnvironmentAuthorizationError);
+
+// Commands, not raw requests: the command boundary is what grants protected writes.
+const applyMutationCommand = createEnvironmentRpcCommand(connectionAtomRuntime, {
+  label: "design:apply-mutation",
+  tag: WS_METHODS.designApplyMutation,
+});
+const undoCommand = createEnvironmentRpcCommand(connectionAtomRuntime, {
+  label: "design:undo",
+  tag: WS_METHODS.designUndo,
+});
+const redoCommand = createEnvironmentRpcCommand(connectionAtomRuntime, {
+  label: "design:redo",
+  tag: WS_METHODS.designRedo,
+});
+
 export function createDesignEditClient(target: DesignCanvasTarget): DesignEditClient {
   const { environmentId, cwd } = target;
-  const replay = (method: typeof WS_METHODS.designUndo | typeof WS_METHODS.designRedo) =>
-    requestIn(
-      environmentId,
-      requestGuarded(method, { cwd }).pipe(Effect.map((result) => result.history)),
-    );
+  const replay = async (command: typeof undoCommand | typeof redoCommand) => {
+    const result = await command.run(appAtomRegistry, { environmentId, input: { cwd } });
+    if (result._tag === "Success") return result.value.history;
+    throw squashAtomCommandFailure(result);
+  };
   return {
-    applyMutation: (input) =>
-      requestIn(
+    applyMutation: async (input) => {
+      const result = await applyMutationCommand.run(appAtomRegistry, {
         environmentId,
-        requestGuarded(WS_METHODS.designApplyMutation, { cwd, ...input }).pipe(
-          Effect.map((result): DesignMutationOutcome => ({ ok: true, revision: result.revision })),
-          Effect.catchTags({
-            DesignCanvasRpcError: (error) =>
-              Effect.succeed<DesignMutationOutcome>({ ok: false, failure: error.failure }),
-            EnvironmentAuthorizationError: (error) => Effect.succeed(refused(error.message)),
-          }),
-        ),
-      ),
-    undo: () => replay(WS_METHODS.designUndo),
-    redo: () => replay(WS_METHODS.designRedo),
+        input: { cwd, ...input },
+      });
+      if (result._tag === "Success") return { ok: true, revision: result.value.revision };
+      const failure = squashAtomCommandFailure(result);
+      if (isDesignRpcError(failure)) return { ok: false, failure: failure.failure };
+      if (isAuthorizationError(failure)) return refused(failure.message);
+      // A lost connection: the pipeline retries with the same mutationId.
+      throw failure;
+    },
+    undo: () => replay(undoCommand),
+    redo: () => replay(redoCommand),
   };
 }
 
