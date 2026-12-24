@@ -57,6 +57,7 @@ After v1: vector editing (pen tool, path editing, boolean operations on SVG node
 | Upstream sync | Canvas walled off; weekly upstream merge as a PR, tested in a Nightly build first | 0021 |
 | Build process | Steps in order; contracts first; parallel agents with an orchestrator and cross-review | 0022 |
 | Step 0 file and tool rules | Fragment frame files, pixel breakpoints, svg as one node, never drop content silently, user locks, `pages.json` order, canvas guide tool | 0035 |
+| Step 1 editing rules | Mobile first, target follows the view width, one undo step per gesture, text saves on close and when idle, agent-edited dot | 0036 |
 | Getting to the canvas | A project place per checkout, reached from the rail; threads in that checkout share it, with a thread switcher in the Thread tab | 0034 |
 
 Extra: a static build of `design/` gives every branch a design preview through the project's existing preview deploys.
