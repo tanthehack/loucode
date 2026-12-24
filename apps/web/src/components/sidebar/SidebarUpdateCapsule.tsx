@@ -87,13 +87,8 @@ export function SidebarUpdateCapsule({
 
   return (
     <Popover>
-      <div
-        className={cn(
-          "relative flex h-8 flex-1 items-center rounded-full bg-sidebar-control-surface text-sidebar-foreground",
-          view.tone === "slow" && "ring-1 ring-warning/40 ring-inset",
-          view.tone === "failed" && "ring-1 ring-destructive/40 ring-inset",
-        )}
-      >
+      {/* Borderless: the tone rides the label text alone. */}
+      <div className="relative flex h-8 flex-1 items-center rounded-full bg-sidebar-control-surface text-sidebar-foreground">
         <PopoverTrigger
           render={
             <SidebarMenuButton
@@ -108,9 +103,9 @@ export function SidebarUpdateCapsule({
         {/* w-0 keeps the label out of the capsule's minimum width, so a shared footer row
             can squeeze the label but never push the action past the sidebar edge. */}
         <span className="pointer-events-none relative w-0 min-w-0 flex-1 truncate pl-3 text-caption">
-          <span className={cn(view.tone === "failed" && "text-destructive")}>{view.label}</span>
+          <span className={cn(view.tone === "failed" && "text-danger")}>{view.label}</span>
           {view.slow ? (
-            <span className="text-warning tabular-nums"> {view.slow.elapsed}</span>
+            <span className="text-attention tabular-nums"> {view.slow.elapsed}</span>
           ) : null}
         </span>
         {view.action !== null ? (

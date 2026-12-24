@@ -1112,8 +1112,8 @@ export function resolveThreadStatusPill(input: {
   if (thread.hasPendingApprovals || thread.pendingSubagentRequest === "approval") {
     return {
       label: "Pending Approval",
-      colorClass: "text-warning-foreground",
-      dotClass: "bg-warning",
+      colorClass: "text-attention",
+      dotClass: "bg-attention",
       pulse: false,
     };
   }
@@ -1121,8 +1121,8 @@ export function resolveThreadStatusPill(input: {
   if (thread.hasPendingUserInput || thread.pendingSubagentRequest === "user_input") {
     return {
       label: "Awaiting Input",
-      colorClass: "text-info-foreground",
-      dotClass: "bg-info",
+      colorClass: "text-attention",
+      dotClass: "bg-attention",
       pulse: false,
     };
   }
@@ -1130,8 +1130,8 @@ export function resolveThreadStatusPill(input: {
   if ((thread.pendingGuestMessageCount ?? 0) > 0) {
     return {
       label: "Guest Request",
-      colorClass: "text-guest-foreground",
-      dotClass: "bg-guest",
+      colorClass: "text-attention",
+      dotClass: "bg-attention",
       pulse: false,
     };
   }
@@ -1142,8 +1142,8 @@ export function resolveThreadStatusPill(input: {
   ) {
     return {
       label: "Working",
-      colorClass: "text-info-foreground",
-      dotClass: "bg-info",
+      colorClass: "text-agent",
+      dotClass: "bg-agent",
       pulse: true,
     };
   }
@@ -1155,8 +1155,8 @@ export function resolveThreadStatusPill(input: {
   ) {
     return {
       label: "Connecting",
-      colorClass: "text-info-foreground",
-      dotClass: "bg-info",
+      colorClass: "text-agent",
+      dotClass: "bg-agent",
       pulse: true,
     };
   }
@@ -1179,8 +1179,8 @@ export function resolveThreadStatusPill(input: {
   if (hasUnseenFailure(thread)) {
     return {
       label: "Failed",
-      colorClass: "text-red-600 dark:text-red-300/90",
-      dotClass: "bg-red-500 dark:bg-red-300/90",
+      colorClass: "text-danger",
+      dotClass: "bg-danger",
       pulse: false,
     };
   }
@@ -1193,8 +1193,8 @@ export function resolveThreadStatusPill(input: {
   if (hasPlanReadyPrompt) {
     return {
       label: "Plan Ready",
-      colorClass: "text-merged-foreground",
-      dotClass: "bg-merged",
+      colorClass: "text-attention",
+      dotClass: "bg-attention",
       pulse: false,
     };
   }
@@ -1202,7 +1202,7 @@ export function resolveThreadStatusPill(input: {
   if (hasUnseenCompletion(thread)) {
     return {
       label: "Completed",
-      colorClass: "text-success-foreground",
+      colorClass: "text-success",
       dotClass: "bg-success",
       pulse: false,
     };

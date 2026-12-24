@@ -12,10 +12,10 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { SidebarMenuButton } from "../ui/sidebar";
 
 const FOLDER_DOT_CLASS_NAME = {
-  attention: "bg-warning",
-  failed: "bg-error",
+  attention: "bg-attention",
+  failed: "bg-danger",
   unread: "bg-success",
-  working: "bg-info",
+  working: "bg-agent",
 } as const;
 
 const FOLDER_DOT_LABEL = {

@@ -1,4 +1,3 @@
-import { ChevronRightIcon } from "lucide-react";
 import { createContext, useContext, useLayoutEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
@@ -49,14 +48,16 @@ function PanelTabPortal({
 }
 
 /**
- * A surface's breadcrumb, shown in its tab after the title (pen JiaZk:
- * "Diff › Latest turn"). Outside a panel tab bar it renders in place.
+ * A surface's breadcrumb, shown in its tab after the title, split by a faint slash like
+ * Paper's Breadcrumb: "Diff / Latest turn". Outside a panel tab bar it renders in place.
  */
 export function PanelTabBreadcrumb({ children }: { children: ReactNode }) {
   if (!useInPanelTabBar()) return children;
   return (
     <PanelTabPortal slot="breadcrumb">
-      <ChevronRightIcon aria-hidden className="size-3 shrink-0 text-dim-foreground" />
+      <span aria-hidden className="shrink-0 px-0.5 text-dim-foreground">
+        /
+      </span>
       {children}
     </PanelTabPortal>
   );

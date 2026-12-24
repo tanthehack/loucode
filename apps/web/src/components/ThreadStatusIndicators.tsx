@@ -295,17 +295,18 @@ function PullRequestBadge({
   return (
     <Tooltip key={opensList ? "list" : "link"}>
       <TooltipTrigger render={control}>
+        {/* The state's tone sits on the glyph only; the number stays neutral. */}
         <span
           className={cn(
             "contents tabular-nums",
             appearance === "number" ? "text-meta" : "font-normal text-xs",
-            presentation.toneClassName,
           )}
         >
-          <presentation.Icon aria-hidden className="size-3 shrink-0" />
-          <span className={appearance === "number" ? "text-secondary-label" : undefined}>
-            {presentation.text}
-          </span>
+          <presentation.Icon
+            aria-hidden
+            className={cn("size-3 shrink-0", presentation.toneClassName)}
+          />
+          <span className="text-secondary-label">{presentation.text}</span>
         </span>
       </TooltipTrigger>
       <TooltipPopup
@@ -524,7 +525,8 @@ export function terminalStatusFromRunningIds(
   }
   return {
     label: "Terminal process running",
-    colorClass: "text-success-foreground",
+    // Green means done; a running process is a neutral mark beside the thread's status.
+    colorClass: "text-foreground",
     pulse: true,
   };
 }
@@ -656,7 +658,7 @@ function ThreadStatusLabel({
           <span
             role="img"
             aria-label={status.label}
-            className={`inline-flex items-center gap-1 text-micro ${status.colorClass}`}
+            className="inline-flex items-center gap-1 text-micro text-muted-foreground"
           />
         }
       >

@@ -41,18 +41,13 @@ import {
   CheckIcon,
   CircleAlertIcon,
   CircleCheckIcon,
-  CircleDashedIcon,
-  CircleDotDashedIcon,
   ClockIcon,
   GitBranchIcon,
-  MessageCircleQuestionIcon,
   PinIcon,
   PinOffIcon,
-  ShieldQuestionIcon,
   SquarePenIcon,
   TerminalIcon,
   Undo2Icon,
-  UserRoundIcon,
   XIcon,
 } from "lucide-react";
 import {
@@ -77,6 +72,7 @@ import { readEnvironmentScope, useEnvironmentScope } from "../../state/session";
 import { formatRelativeTimeLabel, parseTimestampDate } from "../../timestampFormat";
 import type { SidebarThreadSummary } from "../../types";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
+import { SolarIcon, type SolarIconName } from "~/design/icons/SolarIcon";
 import { cn } from "~/lib/utils";
 import { textDirection } from "~/textDirection";
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
@@ -185,25 +181,32 @@ function terminalProcessLabel(count: number): string {
   return `${count} ${count === 1 ? "process" : "processes"} running`;
 }
 
-// Main's status glyphs and plain labels also serve the redesign's extra shelves.
+// Main's status kinds and plain labels also serve the redesign's extra shelves. Each status is
+// one bold mark: the tone sits on the glyph and the label stays neutral, strong when it needs you.
 const SIDEBAR_STATUSES: Record<
   SidebarV2TopStatusKind,
-  { readonly label: string; readonly Icon: typeof CircleDashedIcon; readonly className: string }
+  {
+    readonly label: string;
+    readonly icon: SolarIconName;
+    readonly tone: string;
+    readonly needsYou?: true;
+  }
 > = {
-  working: { label: "Working", Icon: CircleDashedIcon, className: "text-info-foreground" },
-  preparing: { label: "Setting up", Icon: CircleDashedIcon, className: "text-info-foreground" },
-  waiting: { label: "Waiting", Icon: CircleDotDashedIcon, className: "text-muted-foreground" },
-  approval: { label: "Approval", Icon: ShieldQuestionIcon, className: "text-warning-foreground" },
+  working: { label: "Working", icon: "refresh-circle", tone: "text-agent" },
+  preparing: { label: "Setting up", icon: "refresh-circle", tone: "text-agent" },
+  waiting: { label: "Waiting", icon: "clock-circle", tone: "text-muted-foreground" },
+  approval: { label: "Approval", icon: "question-circle", tone: "text-attention", needsYou: true },
   input: {
     label: "Input",
-    Icon: MessageCircleQuestionIcon,
-    className: "text-indigo-600 dark:text-indigo-300",
+    icon: "chat-round-question-mark",
+    tone: "text-attention",
+    needsYou: true,
   },
-  request: { label: "Request", Icon: UserRoundIcon, className: "text-guest-foreground" },
-  limited: { label: "Limited", Icon: CircleAlertIcon, className: "text-warning-foreground" },
-  failed: { label: "Failed", Icon: CircleAlertIcon, className: "text-error-foreground" },
-  woke: { label: "Woke", Icon: AlarmClockIcon, className: "text-warning-foreground" },
-  done: { label: "Done", Icon: CircleCheckIcon, className: "text-success-foreground" },
+  request: { label: "Request", icon: "user-rounded", tone: "text-attention", needsYou: true },
+  limited: { label: "Limited", icon: "danger-circle", tone: "text-attention", needsYou: true },
+  failed: { label: "Failed", icon: "close-circle", tone: "text-danger" },
+  woke: { label: "Woke", icon: "alarm", tone: "text-attention", needsYou: true },
+  done: { label: "Done", icon: "check-circle", tone: "text-success" },
 };
 
 function SidebarWokeLabel(props: { onDismiss: (event: ReactMouseEvent) => void }) {
@@ -212,8 +215,13 @@ function SidebarWokeLabel(props: { onDismiss: (event: ReactMouseEvent) => void }
       <TooltipTrigger
         render={<InlineButton aria-label="Dismiss Woke notification" onClick={props.onDismiss} />}
       >
-        <AlarmClockIcon aria-hidden className="size-4 shrink-0 text-warning-foreground" />
-        <span role="status" className="text-warning-foreground">
+        <SolarIcon
+          name="alarm"
+          variant="bold"
+          aria-hidden
+          className="size-3.25 shrink-0 text-attention"
+        />
+        <span role="status" className="text-strong-foreground">
           Woke
         </span>
       </TooltipTrigger>
@@ -227,19 +235,28 @@ function SidebarStatusLabel(props: {
   label?: string | null;
   workingStartedAt: string | null;
   compact?: boolean;
+  /** The row's provider logo is the working mark, so the label drops its own glyph. */
+  providerMarksWorking?: boolean;
 }) {
   const status = SIDEBAR_STATUSES[props.kind];
+  const working = props.kind === "working" || props.kind === "preparing";
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1 text-meta leading-4 font-medium",
-        status.className,
+        "inline-flex items-center gap-1.25 text-meta leading-4 font-medium",
+        status.needsYou ? "text-strong-foreground" : "text-muted-foreground",
       )}
     >
-      <status.Icon aria-hidden className={props.compact ? "size-3 shrink-0" : "size-4 shrink-0"} />
+      {working && props.providerMarksWorking ? null : (
+        <SolarIcon
+          name={status.icon}
+          variant="bold"
+          aria-hidden
+          className={cn(props.compact ? "size-3" : "size-3.25", "shrink-0", status.tone)}
+        />
+      )}
       {props.label ?? status.label}
-      {!props.compact &&
-      (props.kind === "working" || props.kind === "preparing" || props.kind === "waiting") ? (
+      {!props.compact && (working || props.kind === "waiting") ? (
         <span aria-hidden>
           <WorkingDuration startedAt={props.workingStartedAt} />
         </span>
@@ -251,6 +268,8 @@ function SidebarStatusLabel(props: {
 function SidebarProviderStack(props: {
   thread: SidebarThreadSummary;
   providerEntryByInstanceId: ReadonlyMap<string, SidebarProviderEntry>;
+  /** The current provider's logo turns violet: the row's working mark. */
+  working?: boolean;
 }) {
   const stack = resolveThreadProviderStack(props.thread);
   const currentInstanceId = stack[stack.length - 1]!;
@@ -269,7 +288,7 @@ function SidebarProviderStack(props: {
       acpRegistryIconUrl={currentEntry.acpRegistryIconUrl}
       showBadge={showInstanceBadge}
       size="compact"
-      iconClassName="size-3 opacity-60"
+      iconClassName={props.working ? "size-3 text-agent" : "size-3 opacity-60"}
     />
   );
   if (stack.length === 1) {
@@ -389,8 +408,8 @@ function SidebarThreadTooltip({
           </div>
         ) : null}
         {branchMismatch ? (
-          <div className="flex min-w-0 items-start gap-2 text-warning">
-            <CircleAlertIcon aria-hidden className="mt-0.5 size-3 shrink-0 stroke-current" />
+          <div className="flex min-w-0 items-start gap-2 text-foreground">
+            <CircleAlertIcon aria-hidden className="mt-0.5 size-3 shrink-0 text-attention" />
             <div className="min-w-0 flex-1 wrap-break-word">
               You're currently checked out on another branch.
             </div>
@@ -439,13 +458,13 @@ function SidebarThreadTooltip({
           </div>
         ) : null}
         {thread.runtime?.lastError ? (
-          <div
-            className={cn(
-              "flex min-w-0 items-center gap-2",
-              thread.runtime.lastErrorClass === "usage_limit" ? "text-warning" : "text-error",
-            )}
-          >
-            <CircleAlertIcon className="size-3 shrink-0 stroke-current" />
+          <div className="flex min-w-0 items-center gap-2 text-foreground">
+            <CircleAlertIcon
+              className={cn(
+                "size-3 shrink-0",
+                thread.runtime.lastErrorClass === "usage_limit" ? "text-attention" : "text-danger",
+              )}
+            />
             <div className="min-w-0 truncate">
               {thread.runtime.lastErrorClass === "usage_limit"
                 ? "Usage limit reached"
@@ -526,8 +545,9 @@ type SortableThreadRowBag = Pick<
   "listeners" | "setNodeRef" | "transform" | "transition" | "isDragging"
 >;
 
-export const draftSurfaceClassName = "bg-warning/4 hover:bg-warning/8";
-export const draftPenClassName = "size-3 shrink-0 text-warning-foreground";
+// An unsent draft is one amber mark, the pen; the row keeps the plain row fills.
+export const draftSurfaceClassName = "hover:bg-sidebar-row-hover";
+export const draftPenClassName = "size-3 shrink-0 text-attention";
 
 // useSortable memoizes on its `disabled` object, so a fresh one per render
 // re-renders every row and marker on each sidebar update.
@@ -833,6 +853,11 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           ? SIDEBAR_STATUSES[topStatus].label
           : null;
   const isWokeStatus = topStatus === "woke";
+  const isWorkingStatus = topStatus === "working" || topStatus === "preparing";
+  const providerStack = resolveThreadProviderStack(thread);
+  const providerShown = props.providerEntryByInstanceId.has(
+    providerStack[providerStack.length - 1]!,
+  );
 
   const branchMismatch = resolveLocalCheckoutBranchMismatch({
     effectiveEnvMode: thread.worktreePath === null ? "local" : "worktree",
@@ -1014,7 +1039,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   };
 
   const rowSurfaceClassName = cn(
-    "group/sidebar-row relative w-full cursor-pointer overflow-hidden rounded-md text-left outline-none select-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+    "group/sidebar-row relative w-full cursor-pointer overflow-hidden text-left outline-none select-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
     variantAction === "unsettle" &&
       !props.isActive &&
       "[&:not(:hover):not(:focus-within)_*]:text-secondary-label",
@@ -1063,7 +1088,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     destinationVerb !== null ? (
       <span
         role="status"
-        className="pointer-events-none ml-auto inline-flex h-5 shrink-0 items-center gap-1 rounded-sm border border-primary/40 bg-primary/10 px-1.5 text-2xs font-medium text-primary"
+        className="pointer-events-none ml-auto inline-flex h-5 shrink-0 items-center gap-1 rounded-full bg-pressed px-2 text-2xs font-medium text-strong-foreground"
       >
         {dropVerbBadge[destinationVerb]}
       </span>
@@ -1250,6 +1275,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         <SidebarProviderStack
           thread={thread}
           providerEntryByInstanceId={props.providerEntryByInstanceId}
+          working={isWorkingStatus}
         />
       </span>
     </div>
@@ -1260,6 +1286,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       <SidebarProviderStack
         thread={thread}
         providerEntryByInstanceId={props.providerEntryByInstanceId}
+        working={isWorkingStatus}
       />
     </span>
   ) : null;
@@ -1291,6 +1318,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 aria-busy={isRegeneratingTitle || undefined}
                 className={cn(
                   rowSurfaceClassName,
+                  "rounded-control",
                   multiline
                     ? "flex flex-col justify-center px-2.5 py-1.5"
                     : "flex h-9 items-center gap-2.5 px-2.5",
@@ -1350,7 +1378,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                     )}
                   >
                     {variantAction === "unsnooze" && props.snoozeWakeLabelText !== null ? (
-                      <span className="inline-flex items-center gap-1 text-meta font-normal text-info-foreground">
+                      <span className="inline-flex items-center gap-1 text-meta font-normal text-muted-foreground">
                         <AlarmClockIcon aria-hidden className="size-3 shrink-0" />
                         <span className="sr-only">Snoozed until </span>
                         {props.snoozeWakeLabelText}
@@ -1360,6 +1388,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                     ) : inFolder && topStatus ? (
                       <SidebarStatusLabel
                         compact
+                        providerMarksWorking={multiline && providerShown}
                         kind={topStatus}
                         label={topStatusLabel}
                         workingStartedAt={
@@ -1475,7 +1504,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               aria-current={accessibility.current}
               data-testid="sidebar-row-card"
               aria-busy={isRegeneratingTitle || undefined}
-              className={rowSurfaceClassName}
+              className={cn(rowSurfaceClassName, "rounded-card")}
               onClick={handleClick}
               onAuxClick={handleAuxClick}
               onMouseDown={handleMouseDown}
@@ -1536,6 +1565,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                       <SidebarWokeLabel onDismiss={handleAcknowledgeWokeClick} />
                     ) : (
                       <SidebarStatusLabel
+                        providerMarksWorking={providerShown}
                         kind={topStatus}
                         label={topStatusLabel}
                         workingStartedAt={

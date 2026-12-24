@@ -10,22 +10,17 @@ import {
   getProviderUpdateSidebarPillView,
   type ProviderUpdateSidebarPillView,
 } from "../ProviderUpdateLaunchNotification.logic";
+import { cn } from "../../lib/utils";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 
 // Matches the pill's `duration-180` class.
 const PROVIDER_UPDATE_PILL_EXIT_MS = 180;
 
-const PROVIDER_UPDATE_PILL_STYLES = {
-  loading: "bg-update/12 text-update-foreground",
-  success: "bg-update/12 text-update-foreground",
-  warning: "bg-warning/12 text-warning-foreground",
-  error: "bg-destructive/12 text-error-foreground",
-} as const;
-
-const PROVIDER_UPDATE_PILL_PROGRESS_STYLES = {
-  success: "bg-update/14",
-  warning: "bg-warning/14",
-  error: "bg-destructive/14",
+// A neutral fill step with the tone on the icon only.
+const PROVIDER_UPDATE_PILL_ICON_STYLES = {
+  success: "text-success",
+  warning: "text-attention",
+  error: "text-danger",
 } as const;
 
 function latestProviderCheckedAt(
@@ -136,9 +131,7 @@ export function SidebarProviderUpdatePill() {
 
   return (
     <div
-      className={`relative flex min-h-7 w-full shrink-0 items-center overflow-hidden rounded-control text-2xs leading-4 font-medium transform-gpu transition-all duration-180 ease-drawer will-change-transform ${
-        PROVIDER_UPDATE_PILL_STYLES[displayedView.tone]
-      } ${
+      className={`relative flex min-h-7 w-full shrink-0 items-center overflow-hidden rounded-control bg-field text-2xs leading-4 font-medium text-foreground transform-gpu transition-all duration-180 ease-drawer will-change-transform ${
         exitingKey === displayedView.key
           ? "pointer-events-none translate-y-1.5 opacity-0"
           : "translate-y-0 opacity-100"
@@ -148,9 +141,7 @@ export function SidebarProviderUpdatePill() {
         <div
           key={displayedView.key}
           aria-hidden="true"
-          className={`pointer-events-none absolute inset-y-0 left-0 w-full origin-left scale-x-0 transition-transform duration-(--provider-update-pill-dismiss-ms) ease-linear starting:scale-x-100 border-r border-current/15 inset-shadow-2xs inset-shadow-update/8 ${
-            PROVIDER_UPDATE_PILL_PROGRESS_STYLES[displayedView.tone]
-          }`}
+          className="pointer-events-none absolute inset-y-0 left-0 w-full origin-left scale-x-0 bg-pressed transition-transform duration-(--provider-update-pill-dismiss-ms) ease-linear starting:scale-x-100"
           style={
             {
               "--provider-update-pill-dismiss-ms": `${dismissAfterVisibleMs}ms`,
@@ -169,13 +160,19 @@ export function SidebarProviderUpdatePill() {
               onClick={openProviderSettings}
             >
               {displayedView.tone === "loading" ? (
-                <Spinner size="sm" className="shrink-0" />
+                <Spinner size="sm" tone="muted" className="shrink-0" />
               ) : displayedView.tone === "success" ? (
-                <CircleCheckIcon className="size-3.5 shrink-0" />
+                <CircleCheckIcon
+                  className={cn("size-3.5 shrink-0", PROVIDER_UPDATE_PILL_ICON_STYLES.success)}
+                />
               ) : displayedView.tone === "error" ? (
-                <TriangleAlertIcon className="size-3.5 shrink-0" />
+                <TriangleAlertIcon
+                  className={cn("size-3.5 shrink-0", PROVIDER_UPDATE_PILL_ICON_STYLES.error)}
+                />
               ) : (
-                <DownloadIcon className="size-3.5 shrink-0" />
+                <DownloadIcon
+                  className={cn("size-3.5 shrink-0", PROVIDER_UPDATE_PILL_ICON_STYLES.warning)}
+                />
               )}
               <span className="min-w-0 wrap-break-word">{displayedView.title}</span>
             </button>

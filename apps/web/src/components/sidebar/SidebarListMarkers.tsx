@@ -65,7 +65,7 @@ export function SidebarSectionPlaceholder(props: {
         <div
           className={cn(
             "absolute inset-x-0 top-0 flex h-9 items-center justify-center rounded-md border border-dashed border-sidebar-foreground/25 text-xs text-sidebar-foreground/80",
-            props.isDropTarget && "border-primary/40 bg-primary/5 text-primary",
+            props.isDropTarget && "border-transparent bg-selected text-strong-foreground",
           )}
         >
           {props.label}

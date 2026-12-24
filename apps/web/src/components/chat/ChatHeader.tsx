@@ -496,7 +496,7 @@ export const ChatHeader = memo(function ChatHeader({
                     aria-hidden
                     className={cn(
                       "size-3.5 shrink-0",
-                      hiddenTerminal.running && "text-success-foreground",
+                      hiddenTerminal.running && "text-strong-foreground",
                     )}
                   />
                   <span className="min-w-0 truncate">Terminal</span>

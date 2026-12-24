@@ -572,16 +572,17 @@ function RightPanelTab(
       className={cn(
         "cursor-pointer group/tab flex shrink-0 items-center",
         isDragging && "relative z-10",
-        // In the notch a tab is the chat's 28px notch tab (pen JiaZk).
+        // In the notch a tab is the chat's 28px notch tab (pen JiaZk), a text tab on the
+        // chrome. In a plain row it is a pill: the selected fill marks the active one.
         notched
           ? "h-7 gap-1.75 rounded-control px-2.5 text-label"
-          : "h-6 gap-0.5 rounded-item pr-2 pl-1.5 text-xs",
+          : "h-6 gap-0.5 rounded-full pr-2.5 pl-1.5 text-xs font-medium",
         // The active tab grows with its breadcrumb; its title caps below.
         !active && !notched && "max-w-36",
         ownsDesktopTitleBar && "[-webkit-app-region:no-drag]",
         active
-          ? cn("text-strong-foreground", !notched && "font-medium")
-          : "text-muted-foreground hover:surface-ghost-hover hover:text-foreground",
+          ? cn("text-strong-foreground", !notched && "bg-selected")
+          : "text-muted-foreground hover:surface-ghost-hover hover:text-strong-foreground",
       )}
     >
       <>
