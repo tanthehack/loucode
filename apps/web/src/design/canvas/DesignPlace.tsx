@@ -298,7 +298,7 @@ function DesignPlaceForCheckout(props: {
                     }))}
                     onSelectPage={selectPage}
                     tokensOpen={tokensOpen}
-                    onOpenTokens={() => setTokensOpen(true)}
+                    onTokensOpenChange={setTokensOpen}
                   />
                 )}
               </TabsPanel>

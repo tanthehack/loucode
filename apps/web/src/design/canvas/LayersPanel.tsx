@@ -41,7 +41,7 @@ export function LayersPanel(props: {
   readonly onSelectPage: (pageId: DesignPageId) => void;
   /** The Tokens view replaces the canvas while it's open (ADR 0037). */
   readonly tokensOpen: boolean;
-  readonly onOpenTokens: () => void;
+  readonly onTokensOpenChange: (open: boolean) => void;
 }) {
   const selection = useDesignSelectionStore((state) =>
     state.pageId === props.currentPageId ? state.nodes : null,
@@ -54,6 +54,7 @@ export function LayersPanel(props: {
     setOpen((current) => ({ ...current, [row.key]: !row.expanded }));
   const choose = (row: LayerRow, additive: boolean) => {
     if (props.currentPageId === null || row.nodeId === "") return;
+    props.onTokensOpenChange(false);
     select(props.currentPageId, { frameId: row.frameId, nodeId: row.nodeId }, { additive });
   };
 
@@ -64,7 +65,7 @@ export function LayersPanel(props: {
         size="sm"
         aria-pressed={props.tokensOpen}
         className="w-full justify-start"
-        onClick={props.onOpenTokens}
+        onClick={() => props.onTokensOpenChange(!props.tokensOpen)}
       >
         <PaletteIcon aria-hidden />
         <span className="min-w-0 flex-1 truncate text-start">Tokens</span>
