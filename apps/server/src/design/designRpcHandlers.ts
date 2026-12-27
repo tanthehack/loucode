@@ -56,6 +56,14 @@ export const make = Effect.gen(function* () {
       Stream.mapError(toRpcError),
     );
 
+  // Phase A of the library flow defines its RPCs; the service that answers them comes next.
+  const libraryNotBuilt = () =>
+    Effect.fail(
+      new DesignCanvasRpcError({
+        failure: { code: "not_found", message: "Library flow isn't built yet." },
+      }),
+    );
+
   return {
     [WS_METHODS.designListPages]: (input: DesignCheckoutInput) =>
       inCheckout(input.cwd, canvas.listPages(input.cwd)),
@@ -98,6 +106,10 @@ export const make = Effect.gen(function* () {
       inCheckout(cwd, canvas.applyThemeEdit(cwd, { kind: "user" }, input)),
     [WS_METHODS.designUpdateDesignFile]: ({ cwd, ...input }: DesignUpdateDesignFileInput) =>
       inCheckout(cwd, canvas.updateDesignFile(cwd, input)),
+    [WS_METHODS.designReadLibrary]: libraryNotBuilt,
+    [WS_METHODS.designPreviewLibraryUpdate]: libraryNotBuilt,
+    [WS_METHODS.designAcceptLibraryUpdate]: libraryNotBuilt,
+    [WS_METHODS.designPrepareLibraryRelease]: libraryNotBuilt,
     [WS_METHODS.designRespondClientRequest]: bridge.respond,
     [WS_METHODS.subscribeDesignCanvas]: (input: DesignCheckoutInput) =>
       streamInCheckout(input.cwd, canvas.changes(input.cwd)),

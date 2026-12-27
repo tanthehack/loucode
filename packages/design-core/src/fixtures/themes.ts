@@ -220,3 +220,42 @@ export const BRAND_CSS = `:root {
   }
 }
 `;
+
+/** A small design system before a breaking release (library flow tests). */
+export const DESIGN_SYSTEM_V1_4_CSS = `:root {
+  --primary: oklch(0.205 0 0);
+  --accent: oklch(0.97 0 0);
+  --ring: var(--primary);
+  --radius-lg: 0.625rem;
+  --radius-xl: 1rem;
+  --text-xs: 0.75rem;
+  --text-xs--line-height: 1rem;
+}
+
+.dark {
+  --primary: oklch(0.922 0 0);
+  --accent: oklch(0.269 0 0);
+}
+
+.sepia {
+  --accent: oklch(0.9 0.05 80);
+}
+`;
+
+/** The same design system after it: a rename, removals, an addition and value changes. */
+export const DESIGN_SYSTEM_V2_0_CSS = `:root {
+  --brand: oklch(0.205 0 0);
+  --accent: oklch(0.97   0 0);
+  --ring: var(--brand);
+  --brand-soft: oklch(0.93 0.03 250);
+  --radius-lg: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-sm--line-height: 1.25rem;
+}
+
+.dark {
+  --brand: oklch(0.922 0 0);
+  --accent: oklch(0.3 0.02 250);
+  --ring: var(--accent);
+}
+`;

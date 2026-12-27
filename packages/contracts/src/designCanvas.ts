@@ -275,11 +275,21 @@ export const DesignToolError = Schema.Union([
     message: Schema.String,
     issues: Schema.optionalKey(Schema.Array(DesignFrameIssue)),
   }),
-  /** Deleting a token frames still use. Delete it with `replaceWith` instead. */
+  /**
+   * Deleting a token frames still use. Delete it with `replaceWith` instead. Accepting a library
+   * update also refuses this way while frames use a removed token with no replacement.
+   */
   Schema.Struct({
     code: Schema.Literal("token_in_use"),
     message: Schema.String,
     usages: Schema.Array(DesignTokenUsage),
+  }),
+  /** The package manager, npm or git failed. `output` is the end of what it printed. */
+  Schema.Struct({
+    code: Schema.Literal("command_failed"),
+    message: Schema.String,
+    command: Schema.String,
+    output: Schema.String,
   }),
 ]);
 export type DesignToolError = typeof DesignToolError.Type;
@@ -814,3 +824,271 @@ export const DesignSetModesInput = Schema.Struct({
   ).check(Schema.isMinLength(1), Schema.isMaxLength(200)),
 });
 export type DesignSetModesInput = typeof DesignSetModesInput.Type;
+
+// Library flow (ADR 0038): publishing a design system is a package release, accepting an update
+// is a dependency upgrade.
+
+export const DesignPackageName = Schema.String.check(
+  Schema.isPattern(/^(@[a-z0-9][a-z0-9._~-]*\/)?[a-z0-9][a-z0-9._~-]*$/),
+  Schema.isMaxLength(214),
+).annotate({ description: "npm package name, e.g. `@acme/design`." });
+export type DesignPackageName = typeof DesignPackageName.Type;
+
+/** An exact version, not a range: `1.4.0`, `2.0.0-beta.1`. */
+export const DesignPackageVersion = Schema.String.check(
+  Schema.isPattern(/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/),
+  Schema.isMaxLength(256),
+).annotate({ description: "Exact version, e.g. `2.0.0`." });
+export type DesignPackageVersion = typeof DesignPackageVersion.Type;
+
+export const DesignReleaseBump = Schema.Literals(["major", "minor", "patch"]);
+export type DesignReleaseBump = typeof DesignReleaseBump.Type;
+
+/** `base` and each mode that sets its own value, as written. */
+const DesignModeValues = Schema.Record(Schema.String, Schema.String);
+
+/** One mode's value before and after. Null: that mode doesn't set the token (base shows). */
+export const DesignTokenValueChange = Schema.Struct({
+  /** Null is the base value. */
+  mode: Schema.NullOr(DesignModeKey),
+  before: Schema.NullOr(Schema.String),
+  after: Schema.NullOr(Schema.String),
+  /** `alias` when either side points at another token (`var(--x)`). */
+  kind: Schema.Literals(["value", "alias"]),
+  /** The project's own theme sets this token in this mode, so its value still wins. */
+  overridden: Schema.optionalKey(Schema.Boolean),
+});
+export type DesignTokenValueChange = typeof DesignTokenValueChange.Type;
+
+/**
+ * What changed between two versions of a design system's theme. `collection` is the collection's
+ * name. Changes that only follow a rename (`var(--old)` to `var(--new)`) aren't listed.
+ */
+export const DesignTokenDiff = Schema.Struct({
+  added: Schema.Array(
+    Schema.Struct({
+      name: DesignTokenName,
+      collection: Schema.String,
+      values: DesignModeValues,
+      overridden: Schema.optionalKey(Schema.Boolean),
+    }),
+  ),
+  removed: Schema.Array(
+    Schema.Struct({
+      name: DesignTokenName,
+      collection: Schema.String,
+      values: DesignModeValues,
+      /** The project sets it too, so it keeps working after the update. */
+      overridden: Schema.optionalKey(Schema.Boolean),
+    }),
+  ),
+  /** Same values in every mode under a new name, or a rename the changelog names. */
+  renamed: Schema.Array(
+    Schema.Struct({
+      from: DesignTokenName,
+      to: DesignTokenName,
+      collection: Schema.String,
+      source: Schema.Literals(["values", "changelog"]),
+      changes: Schema.Array(DesignTokenValueChange),
+    }),
+  ),
+  changed: Schema.Array(
+    Schema.Struct({
+      name: DesignTokenName,
+      collection: Schema.String,
+      changes: Schema.Array(DesignTokenValueChange),
+    }),
+  ),
+  modes: Schema.Struct({
+    added: Schema.Array(DesignModeKey),
+    removed: Schema.Array(DesignModeKey),
+  }),
+});
+export type DesignTokenDiff = typeof DesignTokenDiff.Type;
+
+/** Frames using one token. */
+export const DesignTokenFrames = Schema.Struct({
+  name: DesignTokenName,
+  frames: Schema.Array(DesignTokenUsage),
+});
+export type DesignTokenFrames = typeof DesignTokenFrames.Type;
+
+const PackageFolder = Schema.String.annotate({
+  description: "The package folder, relative to the checkout. Empty for the checkout itself.",
+});
+
+/** A design system this checkout can release: a theme file in a package that isn't private. */
+export const DesignPublishablePackage = Schema.Struct({
+  packageName: DesignPackageName,
+  path: PackageFolder,
+  version: DesignPackageVersion,
+  /** Null before the first release (no tag for this version, nothing published). */
+  lastRelease: Schema.NullOr(
+    Schema.Struct({
+      version: DesignPackageVersion,
+      /** Its git tag, else the published package. */
+      source: Schema.Literals(["git-tag", "registry"]),
+      tag: Schema.optionalKey(Schema.String),
+    }),
+  ),
+  /** Token changes since the last release; every token is "added" before the first one. */
+  unreleased: DesignTokenDiff,
+  /** Null when nothing changed. */
+  suggestedBump: Schema.NullOr(DesignReleaseBump),
+  /** The branch a release would be committed and tagged on. Null when detached. */
+  branch: Schema.NullOr(Schema.String),
+  error: Schema.optionalKey(Schema.String),
+});
+export type DesignPublishablePackage = typeof DesignPublishablePackage.Type;
+
+/** An installed design system: the theme comes from node_modules (read-only). */
+export const DesignInstalledPackage = Schema.Struct({
+  packageName: DesignPackageName,
+  /** As package.json asks for it: `^1.4.0`, `github:acme/design#v1.4.0`. */
+  requested: Schema.String,
+  source: Schema.Literals(["registry", "git"]),
+  installedVersion: DesignPackageVersion,
+  /** Null until checked, or when the check failed (see `error`). */
+  latestVersion: Schema.NullOr(DesignPackageVersion),
+  checkedAt: Schema.NullOr(IsoDateTime),
+  error: Schema.optionalKey(Schema.String),
+});
+export type DesignInstalledPackage = typeof DesignInstalledPackage.Type;
+
+/** A design system in this checkout's workspace. Edits reach every app at once; no releases. */
+export const DesignWorkspacePackage = Schema.Struct({
+  packageName: DesignPackageName,
+  path: PackageFolder,
+  /** Workspace packages that depend on it: the apps an edit reaches. */
+  usedBy: Schema.Array(Schema.Struct({ packageName: Schema.String, path: PackageFolder })),
+});
+export type DesignWorkspacePackage = typeof DesignWorkspacePackage.Type;
+
+// design_library_status
+
+export const DesignLibraryStatusInput = Schema.Struct({
+  checkForUpdates: Schema.optionalKey(
+    Schema.Boolean.annotate({
+      description: "Ask the registry (or git tags) for the latest versions. Off: last known.",
+    }),
+  ),
+});
+export type DesignLibraryStatusInput = typeof DesignLibraryStatusInput.Type;
+
+export const DesignLibraryStatus = Schema.Struct({
+  /** From the lockfile. Null when there's none. */
+  packageManager: Schema.NullOr(Schema.Literals(["npm", "pnpm", "yarn", "bun"])),
+  publishable: Schema.Array(DesignPublishablePackage),
+  installed: Schema.Array(DesignInstalledPackage),
+  workspace: Schema.Array(DesignWorkspacePackage),
+});
+export type DesignLibraryStatus = typeof DesignLibraryStatus.Type;
+
+// design_preview_update
+
+/**
+ * The server reads that version's theme files from a temporary copy: `npm pack` for a registry
+ * package (the project's npm config, so private registries work), a shallow clone of the tag
+ * for a git dependency. The files are found by the same import the project uses.
+ */
+export const DesignPreviewUpdateInput = Schema.Struct({
+  packageName: DesignPackageName,
+  version: DesignPackageVersion,
+});
+export type DesignPreviewUpdateInput = typeof DesignPreviewUpdateInput.Type;
+
+export const DesignUpdatePreview = Schema.Struct({
+  packageName: DesignPackageName,
+  fromVersion: DesignPackageVersion,
+  toVersion: DesignPackageVersion,
+  /** The theme revision this was made against. Accepting sends it back. */
+  revision: DesignRevision,
+  diff: DesignTokenDiff,
+  /** Frames using each removed, renamed or changed token. */
+  usages: Schema.Array(DesignTokenFrames),
+  /** Old name to new: renames, and replacements the package's changelog names. Editable. */
+  replacements: Schema.Record(DesignTokenName, DesignTokenName),
+  /** Code outside design/ that uses a removed or renamed token. */
+  codeFiles: Schema.Array(Schema.String),
+  /** The package's changelog entries after the installed version, as written. */
+  changelog: Schema.NullOr(Schema.String),
+});
+export type DesignUpdatePreview = typeof DesignUpdatePreview.Type;
+
+// design_accept_update
+
+export const DesignAcceptUpdateInput = Schema.Struct({
+  packageName: DesignPackageName,
+  version: DesignPackageVersion,
+  expectedRevision: DesignRevision.annotate({
+    description: "The theme revision from design_preview_update.",
+  }),
+  mutationId: Schema.optionalKey(DesignMutationId),
+  replacements: Schema.optionalKey(
+    Schema.Record(DesignTokenName, DesignTokenName).annotate({
+      description:
+        "Removed or renamed token to the token frames use instead. Frames using a removed token need one.",
+    }),
+  ),
+});
+export type DesignAcceptUpdateInput = typeof DesignAcceptUpdateInput.Type;
+
+const FramesChanged = Schema.Array(
+  Schema.Struct({ pageId: DesignPageId, frameId: DesignFrameId, revision: DesignRevision }),
+);
+
+/**
+ * `upgraded`: the dependency is at the new version. `handed-to-agent`: the update removes or
+ * renames tokens, so frames were rewritten and the thread's agent does the upgrade and the code.
+ * An agent accepting a breaking update gets `upgraded` with `codeFiles` left to fix itself.
+ */
+export const DesignAcceptUpdateResult = Schema.Union([
+  Schema.Struct({
+    outcome: Schema.Literal("upgraded"),
+    version: DesignPackageVersion,
+    revision: DesignRevision,
+    framesChanged: FramesChanged,
+    codeFiles: Schema.Array(Schema.String),
+  }),
+  Schema.Struct({
+    outcome: Schema.Literal("handed-to-agent"),
+    threadId: ThreadId,
+    framesChanged: FramesChanged,
+    codeFiles: Schema.Array(Schema.String),
+  }),
+]);
+export type DesignAcceptUpdateResult = typeof DesignAcceptUpdateResult.Type;
+
+// design_prepare_release
+
+export const DesignPrepareReleaseInput = Schema.Struct({
+  packageName: DesignPackageName,
+  bump: Schema.optionalKey(
+    DesignReleaseBump.annotate({
+      description: "Omit both this and version for the suggested bump.",
+    }),
+  ),
+  version: Schema.optionalKey(DesignPackageVersion),
+  expectedRevision: DesignRevision.annotate({
+    description: "The theme revision the release notes describe.",
+  }),
+  notes: Schema.optionalKey(
+    Schema.String.check(Schema.isMaxLength(2000)).annotate({
+      description: "A few words for the top of the changelog entry.",
+    }),
+  ),
+});
+export type DesignPrepareReleaseInput = typeof DesignPrepareReleaseInput.Type;
+
+/** Committed and tagged locally. Pushing and publishing stay with Lou or CI. */
+export const DesignPrepareReleaseResult = Schema.Struct({
+  packageName: DesignPackageName,
+  version: DesignPackageVersion,
+  previousVersion: DesignPackageVersion,
+  tag: Schema.String,
+  commit: Schema.String,
+  changelogPath: Schema.String,
+  /** The entry added to the changelog. */
+  changelog: Schema.String,
+});
+export type DesignPrepareReleaseResult = typeof DesignPrepareReleaseResult.Type;

@@ -127,7 +127,7 @@ describe("regrouping writes design.json", () => {
 
   it("creates a collection with a fresh id and confirms theme files, keeping what it doesn't own", () => {
     const { file, id } = createCollection(
-      { version: 1, library: { source: "kept" } },
+      { version: 1, library: { tag: "v{version}" } },
       derived.collections,
       "Colour",
       ["--ring"],
@@ -136,7 +136,7 @@ describe("regrouping writes design.json", () => {
     const confirmed = confirmThemeFiles(file, ["app.css"]);
     expect(Result.getOrThrow(decodeDesignFile(encodeDesignFile(confirmed)))).toEqual({
       version: 1,
-      library: { source: "kept" },
+      library: { tag: "v{version}" },
       collections: [{ id: "colour", name: "Colour", tokens: ["--ring"] }],
       themes: ["app.css"],
     });

@@ -1,5 +1,5 @@
-// Frames' side of token edits (ADR 0037): which nodes use a token, so a delete can be refused,
-// and the ops that point a frame at a renamed or replacement token.
+// Frames' side of token edits (ADRs 0037, 0038): which nodes use a token, so a delete can be
+// refused, and the ops that point a frame at a renamed or replacement token.
 import type { DesignStyleTarget } from "@t3tools/contracts/designCanvas";
 
 import {
@@ -43,13 +43,29 @@ const targetOf = (block: StyleBlock): DesignStyleTarget => ({
  * changes, or a single `replaceFrame` when kept CSS or SVG markup mentions it. With
  * `companions`, a rename also takes `--text-xs--line-height` along with `--text-xs`.
  */
-export function renameTokenOps(
+export const renameTokenOps = (
   doc: FrameDoc,
   from: string,
   to: string,
   companions: boolean,
+): ReadonlyArray<FrameOp> =>
+  rewriteTokenOps(doc, (text) => renameInCss(text, from, to, companions));
+
+/**
+ * Ops that point a frame at replacement tokens (old name to new), companions included. No new
+ * name may also be an old one. A companion named on its own keeps its own replacement.
+ */
+export function replaceTokensOps(
+  doc: FrameDoc,
+  replacements: ReadonlyMap<string, string>,
 ): ReadonlyArray<FrameOp> {
-  const rename = (text: string) => renameInCss(text, from, to, companions);
+  const longestFirst = [...replacements].toSorted(([a], [b]) => b.length - a.length);
+  return rewriteTokenOps(doc, (text) =>
+    longestFirst.reduce((result, [from, to]) => renameInCss(result, from, to, true), text),
+  );
+}
+
+function rewriteTokenOps(doc: FrameDoc, rename: (text: string) => string): ReadonlyArray<FrameOp> {
   const ops: FrameOp[] = [];
   let opaque = doc.raw.some((raw) => rename(raw) !== raw);
   walkElements(doc.root, (element) => {

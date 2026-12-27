@@ -87,6 +87,14 @@
       "types": "./src/frameTokens.ts",
       "import": "./src/frameTokens.ts"
     },
+    "./library": {
+      "types": "./src/library.ts",
+      "import": "./src/library.ts"
+    },
+    "./changelog": {
+      "types": "./src/changelog.ts",
+      "import": "./src/changelog.ts"
+    },
     "./fixtures/themes": {
       "types": "./src/fixtures/themes.ts",
       "import": "./src/fixtures/themes.ts"

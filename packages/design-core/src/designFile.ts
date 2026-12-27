@@ -1,6 +1,6 @@
-// `design/design.json`: the checkout's design settings (ADR 0037). Theme file paths are saved
-// once Lou confirms the ones the server found; collection regrouping lives here so the theme
-// CSS is not touched by it.
+// `design/design.json`: the checkout's design settings (ADRs 0037, 0038). Theme file paths are
+// saved once Lou confirms the ones the server found; collection regrouping lives here so the
+// theme CSS is not touched by it; release settings only when the defaults don't fit.
 import { DesignTokenName } from "@t3tools/contracts/designCanvas";
 import * as Schema from "effect/Schema";
 
@@ -24,14 +24,27 @@ export const CollectionOverride = Schema.Struct({
 });
 export type CollectionOverride = typeof CollectionOverride.Type;
 
+/** Release settings for a design system this checkout publishes (ADR 0038). Defaults suit most. */
+export const LibrarySettings = Schema.Struct({
+  /**
+   * The release tag, with `{name}` and `{version}` filled in. Default: `v{version}` for the
+   * checkout's own package, `{name}@{version}` for a workspace package.
+   */
+  tag: Schema.optionalKey(
+    Schema.String.check(Schema.isMaxLength(128), Schema.isPattern(/\{version\}/)),
+  ),
+  /** Relative to the package folder. Default `CHANGELOG.md`. */
+  changelog: Schema.optionalKey(ThemeFilePath),
+});
+export type LibrarySettings = typeof LibrarySettings.Type;
+
 export const DesignFile = Schema.Struct({
   version: Schema.Literal(1),
   /** In cascade order: later files win. Missing until Lou confirms them. */
   themes: Schema.optionalKey(Schema.Array(ThemeFilePath)),
   /** Listed collections come first, in this order; the automatic ones follow. */
   collections: Schema.optionalKey(Schema.Array(CollectionOverride)),
-  /** Reserved for the library flow (ADR 0009); kept as written until it lands. */
-  library: Schema.optionalKey(Schema.Record(Schema.String, Schema.Unknown)),
+  library: Schema.optionalKey(LibrarySettings),
 });
 export type DesignFile = typeof DesignFile.Type;
 

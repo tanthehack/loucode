@@ -83,3 +83,10 @@ Places where loucode edits upstream T3 Code files (ADR 0021). Fork code lives in
 
 - `packages/design-core/src/themeCss.ts`: `emitThemeCss` takes an optional `media` list that pins `prefers-color-scheme`-only modes on or off, for the canvas's "Preview as dark".
 - `apps/web/src/design/canvas/DesignPlace.tsx`: the "Preview as dark" header toggle, and the theme passed to the canvas, inspector and agent screenshots.
+
+## Design canvas step 2: library flow contracts
+
+- `packages/contracts/src/designCanvasRpc.ts`, `packages/contracts/src/clientRpcPermissions.ts`: `design.readLibrary`, `design.previewLibraryUpdate`, `design.acceptLibraryUpdate`, `design.prepareLibraryRelease`; accepting needs orchestration operate (it runs the package manager or hands off to an agent), a release needs source-control write.
+- `apps/server/src/auth/RpcAuthorization.ts`: read scope for `design.readLibrary` and `design.previewLibraryUpdate`.
+- `apps/server/src/observability/RpcInstrumentation.ts`: the "design" aggregate for the library RPCs.
+- `packages/design-core/src/history.ts`: a `packageFiles` undo entry that restores `package.json` and the lockfile, then reinstalls.

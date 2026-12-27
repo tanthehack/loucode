@@ -5,8 +5,10 @@ import * as Rpc from "effect/rpc/Rpc";
 import * as Schema from "effect/Schema";
 
 import { EnvironmentAuthorizationError } from "./auth.ts";
-import { PositiveInt, TrimmedNonEmptyString } from "./baseSchemas.ts";
+import { PositiveInt, ThreadId, TrimmedNonEmptyString } from "./baseSchemas.ts";
 import {
+  DesignAcceptUpdateInput,
+  DesignAcceptUpdateResult,
   DesignCreatePageInput,
   DesignCreatePageResult,
   DesignDeletePageInput,
@@ -14,10 +16,15 @@ import {
   DesignFrameIssue,
   DesignGetSelectionResult,
   DesignEditTokensResult,
+  DesignLibraryStatus,
+  DesignLibraryStatusInput,
   DesignListPagesResult,
   DesignMutationId,
   DesignPageId,
   DesignPagesEditResult,
+  DesignPrepareReleaseInput,
+  DesignPrepareReleaseResult,
+  DesignPreviewUpdateInput,
   DesignRenamePageInput,
   DesignReorderPagesInput,
   DesignRevision,
@@ -27,6 +34,7 @@ import {
   DesignTokenEdit,
   DesignToolError,
   DesignWorkingOnMarker,
+  DesignUpdatePreview,
   DesignWorkingOnResult,
   DesignPageEditResult,
 } from "./designCanvas.ts";
@@ -45,6 +53,10 @@ export const DESIGN_CANVAS_WS_METHODS = {
   designReadTheme: "design.readTheme",
   designApplyThemeEdit: "design.applyThemeEdit",
   designUpdateDesignFile: "design.updateDesignFile",
+  designReadLibrary: "design.readLibrary",
+  designPreviewLibraryUpdate: "design.previewLibraryUpdate",
+  designAcceptLibraryUpdate: "design.acceptLibraryUpdate",
+  designPrepareLibraryRelease: "design.prepareLibraryRelease",
   designRespondClientRequest: "design.respondClientRequest",
   subscribeDesignCanvas: "subscribeDesignCanvas",
   subscribeDesignClientRequests: "subscribeDesignClientRequests",
@@ -170,6 +182,18 @@ export const DesignUpdateDesignFileInput = Schema.Struct({
   designJson: Schema.String.check(Schema.isMaxLength(256 * 1024)),
 });
 export type DesignUpdateDesignFileInput = typeof DesignUpdateDesignFileInput.Type;
+
+/**
+ * Accepting a library update (ADR 0038). A breaking one hands the dependency upgrade and the code
+ * fixes to `threadId`'s agent, after the frames are rewritten.
+ */
+export const DesignAcceptLibraryUpdateInput = Schema.Struct({
+  ...Checkout,
+  ...DesignAcceptUpdateInput.fields,
+  mutationId: DesignMutationId,
+  threadId: Schema.optionalKey(ThreadId),
+});
+export type DesignAcceptLibraryUpdateInput = typeof DesignAcceptLibraryUpdateInput.Type;
 
 /**
  * Live changes to one checkout's canvas. Subscribe before reading so nothing is missed, and
@@ -343,6 +367,26 @@ export const DesignCanvasRpcs = [
   Rpc.make(DESIGN_CANVAS_WS_METHODS.designUpdateDesignFile, {
     payload: DesignUpdateDesignFileInput,
     success: DesignApplyMutationResult,
+    error: DesignRpcError,
+  }),
+  Rpc.make(DESIGN_CANVAS_WS_METHODS.designReadLibrary, {
+    payload: Schema.Struct({ ...Checkout, ...DesignLibraryStatusInput.fields }),
+    success: DesignLibraryStatus,
+    error: DesignRpcError,
+  }),
+  Rpc.make(DESIGN_CANVAS_WS_METHODS.designPreviewLibraryUpdate, {
+    payload: Schema.Struct({ ...Checkout, ...DesignPreviewUpdateInput.fields }),
+    success: DesignUpdatePreview,
+    error: DesignRpcError,
+  }),
+  Rpc.make(DESIGN_CANVAS_WS_METHODS.designAcceptLibraryUpdate, {
+    payload: DesignAcceptLibraryUpdateInput,
+    success: DesignAcceptUpdateResult,
+    error: DesignRpcError,
+  }),
+  Rpc.make(DESIGN_CANVAS_WS_METHODS.designPrepareLibraryRelease, {
+    payload: Schema.Struct({ ...Checkout, ...DesignPrepareReleaseInput.fields }),
+    success: DesignPrepareReleaseResult,
     error: DesignRpcError,
   }),
   Rpc.make(DESIGN_CANVAS_WS_METHODS.designRespondClientRequest, {

@@ -26,6 +26,14 @@ export const UndoEntry = Schema.Union([
   Schema.Struct({ scope: Schema.Literal("pages"), ops: Schema.Array(PagesOp) }),
   /** Theme files and design.json: submit `files` as one theme mutation. */
   Schema.Struct({ scope: Schema.Literal("theme"), files: Schema.Array(ThemeFileOps) }),
+  /**
+   * A library update (ADR 0038): write `package.json` and the lockfile back as they were, then
+   * run the package manager's install. Applying it records the current texts as the inverse.
+   */
+  Schema.Struct({
+    scope: Schema.Literal("packageFiles"),
+    files: Schema.Array(Schema.Struct({ path: Schema.String, text: Schema.NullOr(Schema.String) })),
+  }),
 ]);
 export type UndoEntry = typeof UndoEntry.Type;
 

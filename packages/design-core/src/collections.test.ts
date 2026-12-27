@@ -49,16 +49,19 @@ describe("themeCollections", () => {
 });
 
 describe("design.json", () => {
-  it("round-trips, keeps the library placeholder and refuses unknown keys", () => {
+  it("round-trips, keeps library settings and refuses unknown keys", () => {
     const text = `{
   "version": 1,
   "themes": ["apps/web/src/index.css", "node_modules/@acme/ui/theme.css"],
   "collections": [{ "id": "brand", "tokens": ["--primary"] }],
-  "library": { "anything": [1, 2] }
+  "library": { "tag": "{name}@{version}", "changelog": "CHANGELOG.md" }
 }`;
     const file = Result.getOrThrow(decodeDesignFile(text));
     expect(Result.getOrThrow(decodeDesignFile(encodeDesignFile(file)))).toEqual(file);
     expect(Result.isFailure(decodeDesignFile('{ "version": 1, "extra": true }'))).toBe(true);
+    expect(Result.isFailure(decodeDesignFile('{ "version": 1, "library": { "tag": "v1" } }'))).toBe(
+      true,
+    );
     expect(
       Result.isFailure(decodeDesignFile('{ "version": 1, "themes": ["../outside.css"] }')),
     ).toBe(true);

@@ -219,6 +219,8 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.designListPages]: AuthFilesystemReadScope,
   [WS_METHODS.designReadPage]: AuthFilesystemReadScope,
   [WS_METHODS.designReadTheme]: AuthFilesystemReadScope,
+  [WS_METHODS.designReadLibrary]: AuthFilesystemReadScope,
+  [WS_METHODS.designPreviewLibraryUpdate]: AuthFilesystemReadScope,
   [WS_METHODS.subscribeDesignCanvas]: AuthFilesystemReadScope,
   // An open canvas answers agents' selection and screenshot requests with what it shows.
   [WS_METHODS.subscribeDesignClientRequests]: AuthFilesystemReadScope,

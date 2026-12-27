@@ -91,6 +91,10 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.designSetUserLock]: AuthFilesystemWriteScope,
   [WS_METHODS.designApplyThemeEdit]: AuthFilesystemWriteScope,
   [WS_METHODS.designUpdateDesignFile]: AuthFilesystemWriteScope,
+  // Runs the package manager in the checkout, or hands a breaking upgrade to an agent.
+  [WS_METHODS.designAcceptLibraryUpdate]: AuthOrchestrationOperateScope,
+  // Commits and tags the release in the checkout's repository.
+  [WS_METHODS.designPrepareLibraryRelease]: AuthSourceControlWriteScope,
 } as const;
 export type ClientGuardedRpcTag = keyof typeof CLIENT_GUARDED_RPC_SCOPES;
 
