@@ -57,6 +57,8 @@ import { captureDesignScreenshot } from "./screenshot/captureForCheckout";
 import { readDesktopDesignCapture } from "./screenshot/screenshotBridge";
 import { selectionForAgent, useDesignSelectionStore } from "./selectionStore";
 import { ThreadPanel } from "./ThreadPanel";
+import { TokensPanel } from "./tokens/TokensPanel";
+import { useDesignTheme } from "./tokens/useDesignTheme";
 
 type DockTab = "layers" | "thread";
 
@@ -122,6 +124,8 @@ function DesignPlaceForCheckout(props: {
   const status = canvasDisplayStatus(canvas.status, connection);
   const [dockTab, setDockTab] = useState<DockTab>(search.thread ? "thread" : "layers");
   const checkoutKey = designCheckoutKey(checkout);
+  const designTheme = useDesignTheme(target);
+  const [tokensOpen, setTokensOpen] = useState(false);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- follows the checkout's design/ folder through the canvas source while the place is open
   useEffect(() => {
@@ -153,6 +157,7 @@ function DesignPlaceForCheckout(props: {
       replace: true,
     });
   const selectPage = (pageId: DesignPageId) => {
+    setTokensOpen(false);
     controller.setCurrentPage(pageId);
     useDesignSelectionStore.getState().enter(checkoutKey, pageId);
     setSearch({ page: pageId });
@@ -268,6 +273,8 @@ function DesignPlaceForCheckout(props: {
                       doc: loaded[frame.frameId]?.doc ?? null,
                     }))}
                     onSelectPage={selectPage}
+                    tokensOpen={tokensOpen}
+                    onOpenTokens={() => setTokensOpen(true)}
                   />
                 )}
               </TabsPanel>
@@ -282,7 +289,13 @@ function DesignPlaceForCheckout(props: {
             </Tabs>
           </aside>
           <main aria-label="Canvas" className="flex min-h-0 min-w-0 flex-1 flex-col">
-            {status === "loading" ? null : status === "error" ? (
+            {tokensOpen ? (
+              <TokensPanel
+                target={target}
+                designTheme={designTheme}
+                frameDocs={Object.values(loaded).map((frame) => frame.doc)}
+              />
+            ) : status === "loading" ? null : status === "error" ? (
               <p className="p-6 text-meta text-danger">{canvas.error}</p>
             ) : currentPage === null ? (
               <CanvasSlot page={null} />
@@ -296,16 +309,18 @@ function DesignPlaceForCheckout(props: {
               />
             )}
           </main>
-          <aside
-            aria-label="Inspector"
-            className="flex w-[270px] shrink-0 flex-col border-l border-border"
-          >
-            <InspectorPanel
-              controller={controller}
-              editor={editing.editor}
-              measureNode={measureCanvasNode}
-            />
-          </aside>
+          {tokensOpen ? null : (
+            <aside
+              aria-label="Inspector"
+              className="flex w-[270px] shrink-0 flex-col border-l border-border"
+            >
+              <InspectorPanel
+                controller={controller}
+                editor={editing.editor}
+                measureNode={measureCanvasNode}
+              />
+            </aside>
+          )}
         </div>
       </div>
     </SidebarInset>

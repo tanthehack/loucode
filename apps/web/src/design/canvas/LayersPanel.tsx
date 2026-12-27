@@ -3,6 +3,7 @@ import {
   ChevronRightIcon,
   HashIcon,
   ImageIcon,
+  PaletteIcon,
   PenToolIcon,
   SquareIcon,
   TypeIcon,
@@ -38,6 +39,9 @@ export function LayersPanel(props: {
   readonly currentPageId: DesignPageId | null;
   readonly frames: ReadonlyArray<LayerTreeFrame>;
   readonly onSelectPage: (pageId: DesignPageId) => void;
+  /** The Tokens view replaces the canvas while it's open (ADR 0037). */
+  readonly tokensOpen: boolean;
+  readonly onOpenTokens: () => void;
 }) {
   const selection = useDesignSelectionStore((state) =>
     state.pageId === props.currentPageId ? state.nodes : null,
@@ -55,11 +59,21 @@ export function LayersPanel(props: {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-2 pt-1 pb-3">
+      <Button
+        variant="ghost"
+        size="sm"
+        aria-pressed={props.tokensOpen}
+        className="w-full justify-start"
+        onClick={props.onOpenTokens}
+      >
+        <PaletteIcon aria-hidden />
+        <span className="min-w-0 flex-1 truncate text-start">Tokens</span>
+      </Button>
       <section aria-label="Pages" className="flex flex-col gap-1">
         <h3 className={SECTION_LABEL_CLASS}>Pages</h3>
         <ul className="flex flex-col">
           {props.pages.map((page) => {
-            const current = page.pageId === props.currentPageId;
+            const current = !props.tokensOpen && page.pageId === props.currentPageId;
             return (
               <li key={page.pageId}>
                 <Button

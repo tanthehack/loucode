@@ -538,7 +538,13 @@ export function parseTheme(sources: ReadonlyArray<ThemeSource>): Theme {
     }
   }
 
-  const byName = Map.groupBy(declarations, (declaration) => declaration.name);
+  // Not `Map.groupBy`: the web app's TypeScript lib predates it.
+  const byName = new Map<string, TokenDeclaration[]>();
+  for (const declaration of declarations) {
+    const list = byName.get(declaration.name);
+    if (list) list.push(declaration);
+    else byName.set(declaration.name, [declaration]);
+  }
   const tokens = new Map<string, ThemeToken>();
   for (const [name, list] of byName) {
     tokens.set(name, { name, values: winners(list, blocks), declarations: list });

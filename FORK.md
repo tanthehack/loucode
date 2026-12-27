@@ -70,3 +70,11 @@ Places where loucode edits upstream T3 Code files (ADR 0021). Fork code lives in
 - `packages/design-core/src/history.ts`: a `theme` undo entry for theme file splices.
 - `apps/server/src/provider/agentContextBudget.json`: the MCP tool list grows by `design_list_tokens`, `design_edit_tokens` and `design_set_modes` (63,431 bytes; a PR needs the agent-context-increase label).
 - `evals/mcp-tool-use/cases/design-canvas.ndjson`: a guard case for `design_set_modes` (dark mode on a frame is the theme's mode, not hand-written colours).
+
+## Design canvas step 2: tokens view
+
+- `apps/web/src/design/canvas/canvasSource.ts`: the `theme` stream event, and one shared `subscribeDesignCanvas` stream per checkout for the canvas and the theme (`requestIn` exported for `design.readTheme`).
+- `apps/web/src/design/canvas/DesignPlace.tsx`: `useDesignTheme(target)`, and the Tokens view replaces the canvas and inspector while open.
+- `apps/web/src/design/canvas/LayersPanel.tsx`: the "Tokens" entry above Pages.
+- `packages/design-core/package.json`: exports `./fixtures/themes` for the web tests.
+- `packages/design-core/src/theme.ts`: groups declarations without `Map.groupBy`, which the web app's TypeScript lib lacks.
