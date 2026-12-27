@@ -18,11 +18,15 @@ import {
   type StylePatch,
 } from "@t3tools/design-core/edits";
 import type { Declaration, FrameDoc } from "@t3tools/design-core/model";
+import { setModesOps } from "@t3tools/design-core/modes";
+import type { FrameOp } from "@t3tools/design-core/ops";
+import type { Theme } from "@t3tools/design-core/theme";
 import * as Result from "effect/Result";
 
 import { randomUUID } from "../../../lib/utils";
 
 import type { DesignEditor, DesignFrameGeometryEdit } from "../editing/editPipeline";
+import type { ModeChange } from "./modeRows";
 import {
   previewDocs,
   selectionEdits,
@@ -40,6 +44,8 @@ export interface InspectorActions {
   /** W, H, X and Y of a selected frame itself live in page.json. */
   frameGeometry: (frameId: DesignFrameId, edit: Omit<DesignFrameGeometryEdit, "frameId">) => void;
   replaceBlock: (target: DesignStyleTarget, declarations: ReadonlyArray<Declaration>) => void;
+  /** Puts modes on, or takes groups off, every selected node (ADR 0037). */
+  setModes: (theme: Theme, change: ModeChange) => void;
   newGroup: (kind: GestureKind) => string;
 }
 
@@ -129,6 +135,18 @@ export function createInspectorActions(deps: InspectorActionsDeps): InspectorAct
             })),
           ),
         ),
+      ),
+    setModes: (theme, change) =>
+      send(
+        build((doc, nodeIds) => {
+          const ops: FrameOp[] = [];
+          for (const nodeId of nodeIds) {
+            const built = setModesOps(doc, nodeId, theme, change);
+            if (Result.isFailure(built)) return built;
+            ops.push(...built.success);
+          }
+          return Result.succeed(ops);
+        }),
       ),
     newGroup: (kind) => gestureGroupId(kind, newSessionId()),
   };

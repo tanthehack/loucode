@@ -1,6 +1,7 @@
-import type { DesignFrameId, DesignPageId } from "@t3tools/contracts/designCanvas";
+import type { DesignFrameId, DesignModeKey, DesignPageId } from "@t3tools/contracts/designCanvas";
 import type { FrameDoc } from "@t3tools/design-core/model";
 import type { PageFile } from "@t3tools/design-core/pageFile";
+import type { Theme } from "@t3tools/design-core/theme";
 import { useEffect, useRef } from "react";
 
 import type { DesignCanvasEdit, DesignCanvasHandle } from "./CanvasController";
@@ -22,6 +23,10 @@ export interface DesignCanvasMountProps {
   readonly loaded: Readonly<Record<string, LoadedFrame>>;
   /** The project's token values; keep the object stable while they don't change. */
   readonly tokens: { readonly [name: string]: string };
+  /** The project's theme; frames draw with it once it's read. */
+  readonly theme?: Theme | null;
+  /** System-only modes pinned on for every frame ("Preview as dark"). */
+  readonly previewModes?: ReadonlyArray<DesignModeKey>;
   /** Edits from canvas gestures and keys; the canvas is read-only without it. */
   readonly onEdit?: (edit: DesignCanvasEdit) => void;
   readonly onPreview?: (frameId: DesignFrameId, doc: FrameDoc | null) => void;
@@ -74,6 +79,8 @@ function PageCanvas({
   page,
   loaded,
   tokens,
+  theme,
+  previewModes,
   onEdit,
   onPreview,
   onFrameEdit,
@@ -127,6 +134,8 @@ function PageCanvas({
         page={pageFile}
         frames={frames}
         tokens={tokens}
+        {...(theme ? { theme } : {})}
+        {...(previewModes ? { previewModes } : {})}
         onSelectionChange={onSelectionChange}
         editTarget={target}
         {...(onEdit ? { onEdit } : {})}

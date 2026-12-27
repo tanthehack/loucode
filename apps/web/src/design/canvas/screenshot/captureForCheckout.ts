@@ -2,6 +2,8 @@ import type { DesignScreenshotInput } from "@t3tools/contracts/designCanvas";
 import { emitTokenCss } from "@t3tools/design-core/frameCss";
 import { parseFrameFile } from "@t3tools/design-core/frameFile";
 import { decodePageFile } from "@t3tools/design-core/pageFile";
+import type { Theme } from "@t3tools/design-core/theme";
+import { emitThemeCss } from "@t3tools/design-core/themeCss";
 import * as Result from "effect/Result";
 
 import type { DesignCanvasSource } from "../canvasSource";
@@ -14,16 +16,18 @@ import {
 /**
  * Answers one `design_screenshot` for a checkout. Reads the frame fresh, so it works for any
  * page, not just the one on screen. The frame file already carries its rules; the token values
- * come from the same emitter the canvas uses, as `:root` variables for a whole document.
+ * come from the same emitter the canvas uses, as `:root` variables for a whole document, with
+ * the theme's modes as rules a frame's class or attribute turns on.
  */
 export function captureDesignScreenshot(
   source: DesignCanvasSource,
   request: DesignScreenshotInput,
   tokens: { readonly [name: string]: string },
+  theme: Theme | null = null,
 ): Promise<DesignScreenshotOutcome> {
   const handler = createDesignScreenshotHandler({
     capture: readDesktopDesignCapture(),
-    canvasCss: () => emitTokenCss(tokens, "document"),
+    canvasCss: () => (theme ? emitThemeCss(theme, "document") : emitTokenCss(tokens, "document")),
     frames: {
       readFrame: async ({ pageId, frameId }) => {
         const read = await source.readPage(pageId).catch(() => null);

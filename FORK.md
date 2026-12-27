@@ -78,3 +78,8 @@ Places where loucode edits upstream T3 Code files (ADR 0021). Fork code lives in
 - `apps/web/src/design/canvas/LayersPanel.tsx`: the "Tokens" entry above Pages.
 - `packages/design-core/package.json`: exports `./fixtures/themes` for the web tests.
 - `packages/design-core/src/theme.ts`: groups declarations without `Map.groupBy`, which the web app's TypeScript lib lacks.
+
+## Design canvas step 2: canvas and inspector
+
+- `packages/design-core/src/themeCss.ts`: `emitThemeCss` takes an optional `media` list that pins `prefers-color-scheme`-only modes on or off, for the canvas's "Preview as dark".
+- `apps/web/src/design/canvas/DesignPlace.tsx`: the "Preview as dark" header toggle, and the theme passed to the canvas, inspector and agent screenshots.

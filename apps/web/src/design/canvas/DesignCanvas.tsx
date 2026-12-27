@@ -1,5 +1,6 @@
 import type {
   DesignFrameId,
+  DesignModeKey,
   DesignPageId,
   DesignStyleState,
   DesignStyleTarget,
@@ -7,6 +8,7 @@ import type {
 import { canvasBreakpoints, themeBreakpoints } from "@t3tools/design-core/breakpoints";
 import type { FrameDoc } from "@t3tools/design-core/model";
 import type { PageFile, PageFrame } from "@t3tools/design-core/pageFile";
+import type { Theme } from "@t3tools/design-core/theme";
 import { PlusIcon, XIcon } from "lucide-react";
 import {
   type Ref,
@@ -60,6 +62,10 @@ export interface DesignCanvasProps {
   readonly frames: ReadonlyMap<DesignFrameId, DesignCanvasFrame>;
   /** The project's token values by name, e.g. `{ "--surface": "#fff" }`. */
   readonly tokens?: { readonly [name: string]: string };
+  /** The project's theme (ADR 0037). When set, frames draw with it instead of `tokens`. */
+  readonly theme?: Theme | null;
+  /** System-only modes (`prefers-color-scheme`) pinned on for every frame; not saved anywhere. */
+  readonly previewModes?: ReadonlyArray<DesignModeKey>;
   readonly fonts?: ReadonlyArray<DesignFontFace>;
   /** The whole selection, in the order picked; a frame is `nodeId: null`. */
   readonly onSelectionChange?: (selection: ReadonlyArray<CanvasSelection>) => void;
@@ -84,6 +90,7 @@ export interface DesignCanvasProps {
 
 const NO_TOKENS: { readonly [name: string]: string } = {};
 const NO_FONTS: ReadonlyArray<DesignFontFace> = [];
+const NO_MODES: ReadonlyArray<DesignModeKey> = [];
 const NO_WIDTHS: ReadonlyArray<number> = [];
 
 /** An infinite canvas drawing one page's frames, each in its own shadow root, and editing them. */
@@ -92,6 +99,8 @@ export function DesignCanvas({
   page,
   frames,
   tokens = NO_TOKENS,
+  theme = null,
+  previewModes = NO_MODES,
   fonts = NO_FONTS,
   onSelectionChange,
   onEdit,
@@ -139,8 +148,9 @@ export function DesignCanvas({
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- writes token values into the constructable sheet every frame's shadow root adopts
   useEffect(() => {
-    controller.setTokens(tokens);
-  }, [controller, tokens]);
+    if (theme) controller.setTheme(theme, previewModes);
+    else controller.setTokens(tokens);
+  }, [controller, tokens, theme, previewModes]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- registers FontFace objects on document.fonts, outside React
   useEffect(() => {

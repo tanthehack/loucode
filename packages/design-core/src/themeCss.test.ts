@@ -52,15 +52,15 @@ describe("emitThemeCss", () => {
     );
   });
 
-  it("keeps a prefers-color-scheme-only mode as a media query", () => {
-    expect(
-      emitThemeCss(
-        theme(
-          ":root { --bg: #fff; } @media (prefers-color-scheme: dark) { :root { --bg: #000; } }",
-        ),
-        "canvas",
-      ),
-    ).toBe(`:host {
+  it("keeps a prefers-color-scheme-only mode as a media query, or pins it on or off", () => {
+    const system = theme(
+      ":root { --bg: #fff; } @media (prefers-color-scheme: dark) { :root { --bg: #000; } }",
+    );
+    expect(emitThemeCss(system, "canvas", { media: [] })).toBe(":host {\n  --lc-bg: #fff;\n}");
+    expect(emitThemeCss(system, "canvas", { media: ["(prefers-color-scheme: dark)"] })).toBe(
+      ":host {\n  --lc-bg: #fff;\n}\n:host {\n  --lc-bg: #000;\n}",
+    );
+    expect(emitThemeCss(system, "canvas")).toBe(`:host {
   --lc-bg: #fff;
 }
 @media (prefers-color-scheme: dark) {
