@@ -90,6 +90,13 @@ const handlers = {
       DesignClientBridge.DesignClientBridge.use((bridge) => bridge.getSelection(cwd)),
     ),
   ),
+  design_list_tokens: McpToolAccess.readsAsCaller((input) =>
+    inCheckout(({ cwd }) =>
+      DesignCanvas.DesignCanvas.use((canvas) => canvas.listTokens(cwd, input)),
+    ),
+  ),
+  design_edit_tokens: McpToolAccess.actsAsCaller(canvasEdit((canvas) => canvas.applyThemeEdit)),
+  design_set_modes: McpToolAccess.actsAsCaller(canvasEdit((canvas) => canvas.setModes)),
 } satisfies McpToolAccess.Handlers<typeof DesignStandardToolkit.tools>;
 
 const screenshotHandlers = {

@@ -10,11 +10,15 @@ import {
   DesignDeletePageInput,
   DesignDuplicateNodesInput,
   DesignDuplicateNodesResult,
+  DesignEditTokensInput,
+  DesignEditTokensResult,
   DesignFrameEditResult,
   DesignGetGuideInput,
   DesignGetGuideResult,
   DesignGetSelectionResult,
   DesignListPagesResult,
+  DesignListTokensInput,
+  DesignListTokensResult,
   DesignMoveNodesInput,
   DesignMoveNodesResult,
   DesignPageEditResult,
@@ -25,6 +29,7 @@ import {
   DesignReorderPagesInput,
   DesignScreenshotInput,
   DesignScreenshotResult,
+  DesignSetModesInput,
   DesignSetTextInput,
   DesignSetWorkingOnInput,
   DesignToolError,
@@ -322,6 +327,48 @@ const DesignGetSelectionTool = Tool.make("design_get_selection", {
   .annotate(Tool.Idempotent, true)
   .annotate(Tool.OpenWorld, false);
 
+const DesignListTokensTool = Tool.make("design_list_tokens", {
+  description:
+    "List the design system's tokens (the theme CSS custom properties) with their value per mode, plus collections, modes and the theme revision.",
+  parameters: DesignListTokensInput,
+  success: DesignListTokensResult,
+  failure,
+  dependencies,
+})
+  .annotate(Tool.Title, "List design tokens")
+  .annotate(Tool.Readonly, true)
+  .annotate(Tool.Destructive, false)
+  .annotate(Tool.Idempotent, true)
+  .annotate(Tool.OpenWorld, false);
+
+const DesignEditTokensTool = Tool.make("design_edit_tokens", {
+  description:
+    "Edit the theme's tokens and modes in its CSS, as one undo step. A rename also updates design frames and returns code files still using the old name.",
+  parameters: DesignEditTokensInput,
+  success: DesignEditTokensResult,
+  failure,
+  dependencies,
+})
+  .annotate(Tool.Title, "Edit design tokens")
+  .annotate(Tool.Readonly, false)
+  .annotate(Tool.Destructive, false)
+  .annotate(Tool.Idempotent, false)
+  .annotate(Tool.OpenWorld, false);
+
+const DesignSetModesTool = Tool.make("design_set_modes", {
+  description:
+    "Set or clear theme modes (dark, a brand theme) on a frame's nodes. Children inherit them.",
+  parameters: DesignSetModesInput,
+  success: DesignFrameEditResult,
+  failure,
+  dependencies,
+})
+  .annotate(Tool.Title, "Set design modes")
+  .annotate(Tool.Readonly, false)
+  .annotate(Tool.Destructive, false)
+  .annotate(Tool.Idempotent, false)
+  .annotate(Tool.OpenWorld, false);
+
 export const DesignStandardToolkit = Toolkit.make(
   DesignGetGuideTool,
   DesignListPagesTool,
@@ -342,6 +389,9 @@ export const DesignStandardToolkit = Toolkit.make(
   DesignSetWorkingOnTool,
   DesignClearWorkingOnTool,
   DesignGetSelectionTool,
+  DesignListTokensTool,
+  DesignEditTokensTool,
+  DesignSetModesTool,
 );
 
 export const DesignScreenshotToolkit = Toolkit.make(DesignScreenshotTool);

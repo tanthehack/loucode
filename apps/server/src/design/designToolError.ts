@@ -28,6 +28,8 @@ export function toDesignToolError(
       return { code: "unreadable_file", message: error.message, issues: error.issues };
     case "DesignFileError":
       return { code: "unreadable_file", message: error.message };
+    case "DesignTokenInUseError":
+      return { code: "token_in_use", message: error.message, usages: error.usages };
     case "DesignNoCanvasOpenError":
     case "DesignClientRequestError":
     case "DesignCaptureError":

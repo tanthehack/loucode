@@ -1,6 +1,6 @@
 # Design canvas guide
 
-The design canvas is plain files in this checkout's `design/` folder. Lou sees them as frames on a canvas, and every thread in the checkout shares them. Read this once per thread before you edit. Topics: files, styles, revisions, tools, markers, direct-edits, never-drop. Pass one as `topic` to read only that section.
+The design canvas is plain files in this checkout's `design/` folder. Lou sees them as frames on a canvas, and every thread in the checkout shares them. Read this once per thread before you edit. Topics: files, styles, revisions, tools, tokens, markers, direct-edits, never-drop. Pass one as `topic` to read only that section.
 
 ## files
 
@@ -33,6 +33,14 @@ The design canvas is plain files in this checkout's `design/` folder. Lou sees t
 - Small changes: `design_update_styles`, `design_set_text`, `design_move_nodes`, `design_duplicate_nodes`, `design_delete_nodes`. They are cheaper and safer than rewriting HTML.
 - A frame's name, size or position: `design_update_frame`. Pages: `design_create_page`, `design_rename_page`, `design_reorder_pages`, `design_delete_page`.
 - `design_screenshot` shows a frame as the canvas renders it; pass `width` to see a breakpoint. `design_get_selection` returns what Lou has selected and needs the canvas open.
+
+## tokens
+
+- Tokens are the custom properties in the project's theme CSS (`:root`, `@theme`, `.dark`, `[data-theme="brand"]`). The theme file is the truth; frames use them as `var(--name)`.
+- `design_list_tokens` gives each token's value per mode, the collections, the modes and the theme revision. One revision covers every theme file and `design/design.json`; `design_edit_tokens` takes it as `expectedRevision`.
+- A rename also rewrites frames and `design.json`, then returns `codeFiles` that still use the old name: fix those in code. Deleting a token frames use fails with `token_in_use` unless you pass `replaceWith`.
+- Tokens from an installed package are `read_only`. `setValue` with `override: true` writes the value into the project's own theme instead.
+- Dark mode or a brand theme on a frame or element is the theme's class or attribute on that node: use `design_set_modes`. Children inherit it.
 
 ## markers
 

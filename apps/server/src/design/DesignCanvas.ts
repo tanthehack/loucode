@@ -8,12 +8,15 @@ import type {
   DesignHistoryState,
   DesignPageFileSnapshot,
   DesignReadPageResult,
+  DesignThemeFileSnapshot,
+  DesignThemeSnapshot,
   ThreadId,
 } from "@t3tools/contracts";
 import {
   DesignFrameId,
   DesignFrameIssue,
   DesignPageId,
+  DesignTokenUsage,
   DesignWorkingOnMarker,
   type DesignClearWorkingOnInput,
   type DesignCreateFrameInput,
@@ -25,8 +28,11 @@ import {
   type DesignDeletePageInput,
   type DesignDuplicateNodesInput,
   type DesignDuplicateNodesResult,
+  type DesignEditTokensResult,
   type DesignFrameEditResult,
   type DesignListPagesResult,
+  type DesignListTokensInput,
+  type DesignListTokensResult,
   type DesignMoveNodesInput,
   type DesignMoveNodesResult,
   type DesignPageEditResult,
@@ -35,16 +41,25 @@ import {
   type DesignReadFrameResult,
   type DesignRenamePageInput,
   type DesignReorderPagesInput,
+  type DesignSetModesInput,
   type DesignSetTextInput,
   type DesignSetUserLockInput,
   type DesignSetWorkingOnInput,
+  type DesignTokenEdit,
   type DesignUpdateFrameInput,
   type DesignUpdateStylesInput,
   type DesignWorkingOnResult,
   type DesignWriteHtmlInput,
   type DesignWriteHtmlResult,
 } from "@t3tools/contracts/designCanvas";
+import {
+  decodeDesignFile,
+  encodeDesignFile,
+  renameTokenInDesignFile,
+  type DesignFile,
+} from "@t3tools/design-core/designFile";
 import { parseFrameFile, serializeFrameFile } from "@t3tools/design-core/frameFile";
+import { frameTokenUsage, renameTokenOps } from "@t3tools/design-core/frameTokens";
 import {
   emptyHistory,
   recordEdit,
@@ -55,6 +70,7 @@ import {
   type UndoHistory,
   type UndoStep,
 } from "@t3tools/design-core/history";
+import { setModesOps, type ModeEditError } from "@t3tools/design-core/modes";
 import { findElement, type FrameDoc } from "@t3tools/design-core/model";
 import {
   applyFrameMutation,
@@ -69,6 +85,7 @@ import {
   type AppliedPageMutation,
   type AppliedPagesMutation,
   type DesignOpError,
+  type FrameState,
 } from "@t3tools/design-core/ops";
 import {
   decodePageFile,
@@ -80,6 +97,14 @@ import {
   type PageFrame,
   type PagesFile,
 } from "@t3tools/design-core/pageFile";
+import { parseTheme, type Theme } from "@t3tools/design-core/theme";
+import {
+  applyThemeMutation,
+  planThemeEdits,
+  type AppliedThemeMutation,
+  type ThemeEditError,
+  type ThemeFileOps,
+} from "@t3tools/design-core/themeEdits";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -108,11 +133,14 @@ import {
   type EditFailure,
   type FrameEdit,
 } from "./frameEdits.ts";
+import { findCodeFilesUsing, resolveThemeFiles, type ThemeFileRef } from "./themeFiles.ts";
+import { tokenList } from "./tokenList.ts";
 
 export class DesignEditRejectedError extends Schema.TaggedError<DesignEditRejectedError>()(
   "DesignEditRejectedError",
   {
-    code: Schema.Literals(["not_found", "invalid_edit"]),
+    /** read_only: the token or mode lives in an installed design system (ADR 0009). */
+    code: Schema.Literals(["not_found", "invalid_edit", "read_only"]),
     explanation: Schema.String,
     issues: Schema.optionalKey(Schema.Array(DesignFrameIssue)),
   },
@@ -161,12 +189,23 @@ export class DesignFileError extends Schema.TaggedError<DesignFileError>()("Desi
   }
 }
 
+/** Deleting a token frames still use, without a replacement (ADR 0037). */
+export class DesignTokenInUseError extends Schema.TaggedError<DesignTokenInUseError>()(
+  "DesignTokenInUseError",
+  { token: Schema.String, usages: Schema.Array(DesignTokenUsage) },
+) {
+  override get message(): string {
+    return `Frames still use ${this.token}. Delete it with replaceWith to point them at another token.`;
+  }
+}
+
 export type DesignCanvasError =
   | DesignEditRejectedError
   | DesignLockedError
   | DesignUnreadableFileError
   | DesignFileError
-  | DesignStaleRevisionError;
+  | DesignStaleRevisionError
+  | DesignTokenInUseError;
 
 /** Who is editing. Agents are resolved to their current turn so a turn undoes as one step. */
 export type DesignCaller =
@@ -181,6 +220,19 @@ export interface DesignUserMutationInput {
   readonly mutationId: string;
   readonly groupId?: string;
   readonly ops: ReadonlyArray<unknown>;
+}
+
+export interface DesignThemeEditInput {
+  readonly expectedRevision: number;
+  readonly mutationId?: string | undefined;
+  readonly groupId?: string | undefined;
+  readonly edits: ReadonlyArray<DesignTokenEdit>;
+}
+
+export interface DesignFileInput {
+  readonly expectedRevision: number;
+  readonly mutationId: string;
+  readonly designJson: string;
 }
 
 export interface DesignUndoOutcome {
@@ -230,6 +282,24 @@ export class DesignCanvas extends Context.Service<
       cwd: string,
       input: DesignUserMutationInput,
     ) => Effect.Effect<{ readonly revision: number }, DesignCanvasError>;
+    /** Sets or clears modes on a frame's nodes: the theme's classes and attributes (ADR 0037). */
+    readonly setModes: Edit<DesignSetModesInput, DesignFrameEditResult>;
+    /** The theme files and design.json, under one revision. Starts reading the theme. */
+    readonly readTheme: (cwd: string) => Effect.Effect<DesignThemeSnapshot, DesignCanvasError>;
+    readonly listTokens: (
+      cwd: string,
+      input: DesignListTokensInput,
+    ) => Effect.Effect<DesignListTokensResult, DesignCanvasError>;
+    /**
+     * Token edits as one undo step. A rename (or a delete with `replaceWith`) also rewrites
+     * design.json and every frame using the token, and lists code files still using it.
+     */
+    readonly applyThemeEdit: Edit<DesignThemeEditInput, DesignEditTokensResult>;
+    /** Replaces design/design.json (Lou's confirmed theme files, collections). Undoable. */
+    readonly updateDesignFile: (
+      cwd: string,
+      input: DesignFileInput,
+    ) => Effect.Effect<{ readonly revision: number }, DesignCanvasError>;
     readonly undo: (cwd: string) => Effect.Effect<DesignUndoOutcome, DesignCanvasError>;
     readonly redo: (cwd: string) => Effect.Effect<DesignUndoOutcome, DesignCanvasError>;
     readonly setWorkingOn: (
@@ -248,7 +318,7 @@ export class DesignCanvas extends Context.Service<
     ) => Effect.Effect<DesignWorkingOnResult, DesignCanvasError>;
     /** Removes a thread's markers on every canvas. Lou's locks stay. */
     readonly clearThreadMarkers: (threadId: ThreadId) => Effect.Effect<void>;
-    /** Starts with the page list, markers and history, then every change. */
+    /** Starts with the page list, markers, history and theme revision, then every change. */
     readonly changes: (cwd: string) => Stream.Stream<DesignCanvasEvent, DesignCanvasError>;
   }
 >()("t3/design/DesignCanvas") {}
@@ -278,6 +348,18 @@ interface PagesEntry {
   readonly error?: string;
 }
 
+type ThemeFileEntry = DesignThemeFileSnapshot;
+
+/** Every theme file and design.json, under one revision (ADR 0037). */
+interface ThemeEntry {
+  readonly revision: number;
+  /** design.json lists the files (Lou confirmed them), rather than the server finding them. */
+  readonly confirmed: boolean;
+  /** In cascade order. */
+  readonly files: ReadonlyArray<ThemeFileEntry>;
+  readonly designJson: string | null;
+}
+
 interface Checkout {
   readonly root: string;
   readonly designDir: string;
@@ -290,9 +372,14 @@ interface Checkout {
   markers: ReadonlyArray<DesignWorkingOnMarker>;
   /** Results of recent mutations by id, so a retry returns the first answer. */
   readonly results: Map<string, unknown>;
+  /** Null until something reads the theme. */
+  theme: ThemeEntry | null;
+  /** Folders watched for theme file changes. */
+  themeDirs: ReadonlySet<string>;
 }
 
 const RESULT_MEMORY = 500;
+const DESIGN_JSON = "design/design.json";
 const EMPTY_FRAME: FrameEntry = {
   revision: 0,
   doc: null,
@@ -343,7 +430,108 @@ function slugify(name: string, taken: ReadonlySet<string>, fallback: string): st
   return id;
 }
 
-type Applied = AppliedFrameMutation | AppliedPageMutation | AppliedPagesMutation;
+/** One splice turning `before` into `after`: what lies between their common start and end. */
+function diffOps(path: string, before: string, after: string): ThemeFileOps {
+  let start = 0;
+  const shorter = Math.min(before.length, after.length);
+  while (start < shorter && before[start] === after[start]) start += 1;
+  let end = 0;
+  while (
+    end < shorter - start &&
+    before[before.length - 1 - end] === after[after.length - 1 - end]
+  ) {
+    end += 1;
+  }
+  return {
+    path,
+    splices: [
+      {
+        at: start,
+        remove: before.slice(start, before.length - end),
+        insert: after.slice(start, after.length - end),
+      },
+    ],
+  };
+}
+
+/** Text by path for `applyThemeMutation`; a missing file isn't in the map. */
+function themeTexts(entry: ThemeEntry): Map<string, string> {
+  const texts = new Map<string, string>();
+  for (const file of entry.files) if (file.text !== null) texts.set(file.path, file.text);
+  if (entry.designJson !== null) texts.set(DESIGN_JSON, entry.designJson);
+  return texts;
+}
+
+const decodedDesignFile = (text: string | null): DesignFile | null => {
+  if (text === null) return null;
+  const decoded = decodeDesignFile(text);
+  return Result.isSuccess(decoded) ? decoded.success : null;
+};
+
+const sameFileList = (a: ReadonlyArray<ThemeFileRef>, b: ReadonlyArray<ThemeFileRef>) =>
+  a.length === b.length &&
+  a.every((file, index) => file.path === b[index]!.path && file.origin === b[index]!.origin);
+
+const parsedThemes = new WeakMap<ThemeEntry, Theme>();
+/** The parsed theme, once per entry: loucode's full theme takes about 9 ms. */
+function parsedTheme(entry: ThemeEntry): Theme {
+  const cached = parsedThemes.get(entry);
+  if (cached) return cached;
+  const theme = parseTheme(
+    entry.files.flatMap((file) =>
+      file.text === null
+        ? []
+        : [{ path: file.path, text: file.text, readOnly: file.origin === "package" }],
+    ),
+  );
+  parsedThemes.set(entry, theme);
+  return theme;
+}
+
+const THEME_EDIT_MESSAGES: Record<ThemeEditError["reason"], (subject: string) => string> = {
+  "token-missing": (subject) => `No token ${subject}. Call design_list_tokens for current names.`,
+  "token-exists": (subject) => `${subject} already exists.`,
+  "mode-missing": (subject) => `No mode ${subject}. Add it with addMode first.`,
+  "mode-exists": (subject) => `Mode ${subject} already exists.`,
+  "read-only": (subject) =>
+    `${subject} comes from an installed design system, which is read-only. setValue with override: true writes the value into the project's theme instead.`,
+  aliased: (subject) => `Other tokens point at it (${subject}). Delete it with replaceWith.`,
+  "alias-cycle": (subject) => `That alias would loop through ${subject}.`,
+  "not-an-alias": (subject) => `${subject} isn't an alias in that mode.`,
+  "invalid-value": (subject) => `That value can't go in the theme (${subject}).`,
+  "shared-scope": (subject) =>
+    `The mode's block also styles other elements (${subject}), so it can't be removed.`,
+  "no-writable-file": () => "There's no project theme file to write to.",
+  "text-mismatch": () => "The theme files changed underneath this edit. Read the theme again.",
+};
+
+const themeRejected = (error: ThemeEditError) =>
+  new DesignEditRejectedError({
+    code:
+      error.reason === "read-only"
+        ? "read_only"
+        : error.reason === "token-missing" || error.reason === "mode-missing"
+          ? "not_found"
+          : "invalid_edit",
+    explanation: THEME_EDIT_MESSAGES[error.reason](error.subject ?? "the theme"),
+  });
+
+const modeRejected = (error: ModeEditError) =>
+  new DesignEditRejectedError({
+    code: error.reason === "not-settable" ? "invalid_edit" : "not_found",
+    explanation:
+      error.reason === "node-missing"
+        ? `No node "${error.subject}" in this frame.`
+        : error.reason === "not-settable"
+          ? `${error.subject} follows the viewer's system setting, so it can't be set on a node.`
+          : `No mode ${error.subject} in the theme. Call design_list_tokens for its modes.`,
+  });
+
+type Applied =
+  | AppliedFrameMutation
+  | AppliedPageMutation
+  | AppliedPagesMutation
+  | AppliedThemeMutation;
 
 interface Write {
   readonly path: string;
@@ -361,6 +549,12 @@ class Tx {
   readonly writes: Write[] = [];
   readonly emptiedPages = new Set<DesignPageId>();
   readonly applied: Applied[] = [];
+  /** The theme after this transaction, when it changes it. */
+  theme: ThemeEntry | undefined;
+  /** Theme splices applied here, which the `theme` event carries. */
+  readonly themeOps: ThemeFileOps[] = [];
+  /** False when clients must re-read the theme rather than apply `themeOps`. */
+  themeSplices = true;
   readonly checkout: Checkout;
   readonly paths: Paths;
   readonly actor: Actor;
@@ -397,6 +591,10 @@ class Tx {
   }
   pagesState(): PagesEntry {
     return this.pagesEntry ?? this.checkout.pagesEntry;
+  }
+  /** Only after the theme is loaded. */
+  themeState(): ThemeEntry {
+    return this.theme ?? this.checkout.theme!;
   }
 
   private fields() {
@@ -673,7 +871,10 @@ const make = Effect.gen(function* () {
     canRedo: checkout.history.redo.length > 0,
   });
 
-  const commit = Effect.fn("DesignCanvas.commit")(function* (tx: Tx, record: RecordMode) {
+  const commit = Effect.fn("DesignCanvas.commit")(function* (
+    tx: Tx,
+    record: RecordMode,
+  ): Effect.fn.Return<void, DesignFileError> {
     const checkout = tx.checkout;
     for (const write of tx.writes) yield* writeFile(write);
     for (const pageId of tx.emptiedPages) yield* removeIfEmpty(tx.paths.pageDir(pageId));
@@ -681,6 +882,8 @@ const make = Effect.gen(function* () {
     for (const [key, entry] of tx.frames) checkout.frames.set(key, entry);
     for (const [pageId, entry] of tx.pages) checkout.pages.set(pageId, entry);
     if (tx.pagesEntry) checkout.pagesEntry = tx.pagesEntry;
+    const themeBefore = checkout.theme;
+    if (tx.theme) checkout.theme = tx.theme;
 
     const historyBefore = historyState(checkout);
     switch (record.kind) {
@@ -718,15 +921,289 @@ const make = Effect.gen(function* () {
     if (tx.pages.size > 0 || tx.pagesEntry !== undefined || tx.frames.size > 0) {
       events.push({ type: "pages", list: pageList(checkout) });
     }
+    if (tx.theme) {
+      // Splices only help a client holding the revision just before, with the same files.
+      const splices =
+        tx.themeSplices &&
+        themeBefore !== null &&
+        tx.theme.revision === themeBefore.revision + 1 &&
+        sameFileList(themeBefore.files, tx.theme.files);
+      const designJson = tx.theme.designJson;
+      events.push({
+        type: "theme",
+        revision: tx.theme.revision,
+        ...(change ? { change } : {}),
+        ...(splices
+          ? {
+              splices: tx.themeOps.filter((ops) => ops.path !== DESIGN_JSON),
+              ...(designJson !== themeBefore.designJson ? { designJson } : {}),
+            }
+          : {}),
+      });
+    }
     const historyAfter = historyState(checkout);
     if (record.kind !== "none" || !sameJson(historyBefore, historyAfter)) {
       events.push({ type: "history", history: historyAfter });
     }
     yield* PubSub.publishAll(checkout.events, events);
+    if (tx.theme && (themeBefore === null || !sameFileList(themeBefore.files, tx.theme.files))) {
+      yield* watchThemeDirs(checkout);
+    }
   });
 
   const publishMarkers = (checkout: Checkout) =>
     PubSub.publish(checkout.events, { type: "markers", markers: [...checkout.markers] });
+
+  const platform = yield* Effect.context<FileSystem.FileSystem | Path.Path>();
+  const themeRefs = (root: string, designFile: DesignFile | null) =>
+    resolveThemeFiles(root, designFile).pipe(Effect.provideContext(platform));
+
+  const themePath = (checkout: Checkout, file: string) => path.join(checkout.root, file);
+
+  interface ThemeRead {
+    readonly text: string | null;
+    readonly error?: string;
+  }
+
+  /** Never fails: a theme file that can't be read shows its error and the canvas still opens. */
+  const readThemeFile = (checkout: Checkout, file: string): Effect.Effect<ThemeRead> =>
+    readText(themePath(checkout, file)).pipe(
+      Effect.map((text): ThemeRead => ({ text })),
+      Effect.catchTags({
+        DesignFileError: () => Effect.succeed({ text: null, error: "This file can't be read." }),
+      }),
+    );
+
+  /** Each file's text: from `known` (what a transaction staged), else from disk. */
+  const readThemeFiles = Effect.fn("DesignCanvas.readThemeFiles")(function* (
+    checkout: Checkout,
+    refs: ReadonlyArray<ThemeFileRef>,
+    known: ReadonlyMap<string, ThemeRead>,
+  ) {
+    return yield* Effect.forEach(
+      refs,
+      (ref) =>
+        (known.get(ref.path) === undefined
+          ? readThemeFile(checkout, ref.path)
+          : Effect.succeed(known.get(ref.path)!)
+        ).pipe(
+          Effect.map((read): ThemeFileEntry => ({
+            ...ref,
+            text: read.text,
+            ...(read.error === undefined ? {} : { error: read.error }),
+          })),
+        ),
+      { concurrency: 8 },
+    );
+  });
+
+  // Theme files live anywhere in the checkout, so each one's folder gets its own shallow watch.
+  const themeWatchKey = (checkout: Checkout, dir: string) => `${checkout.root}#theme:${dir}`;
+
+  const watchThemeDir: (checkout: Checkout, dir: string) => Effect.Effect<void> = Effect.fn(
+    "DesignCanvas.watchThemeDir",
+  )(
+    function* (checkout: Checkout, dir: string) {
+      yield* fs.watch(dir).pipe(
+        Stream.map((event) => path.resolve(dir, event.path)),
+        Stream.filter((file) =>
+          (checkout.theme?.files ?? []).some((theme) => themePath(checkout, theme.path) === file),
+        ),
+        Stream.groupedWithin(64, "60 millis"),
+        Stream.runForEach(() => checkout.lock.withPermit(syncTheme(checkout))),
+      );
+    },
+    (effect, checkout, dir) =>
+      effect.pipe(
+        Effect.tapCause((cause) =>
+          Effect.logWarning("design theme watcher stopped", { root: checkout.root, dir, cause }),
+        ),
+        Effect.retry(Schedule.spaced("2 seconds")),
+        Effect.ignore,
+      ),
+  );
+
+  const watchThemeDirs = Effect.fn("DesignCanvas.watchThemeDirs")(function* (
+    checkout: Checkout,
+  ): Effect.fn.Return<void> {
+    const wanted = new Set<string>();
+    for (const file of checkout.theme?.files ?? []) {
+      const dir = path.dirname(themePath(checkout, file.path));
+      // design/ already has a watcher, which syncs the theme when design.json changes.
+      if (dir === checkout.designDir || dir.startsWith(checkout.designDir + path.sep)) continue;
+      if (yield* fs.exists(dir).pipe(Effect.orElseSucceed(() => false))) wanted.add(dir);
+    }
+    for (const dir of checkout.themeDirs) {
+      if (!wanted.has(dir)) yield* FiberMap.remove(watchers, themeWatchKey(checkout, dir));
+    }
+    for (const dir of wanted) {
+      if (!checkout.themeDirs.has(dir)) {
+        yield* FiberMap.run(watchers, themeWatchKey(checkout, dir), watchThemeDir(checkout, dir));
+      }
+    }
+    checkout.themeDirs = wanted;
+  });
+
+  /** Reads the theme the first time something needs it; later calls return what's held. */
+  const loadTheme = Effect.fn("DesignCanvas.loadTheme")(function* (checkout: Checkout) {
+    if (checkout.theme !== null) return checkout.theme;
+    const designJson = yield* readThemeFile(checkout, DESIGN_JSON);
+    const resolved = yield* themeRefs(checkout.root, decodedDesignFile(designJson.text));
+    checkout.theme = {
+      revision: 0,
+      confirmed: resolved.confirmed,
+      files: yield* readThemeFiles(checkout, resolved.files, new Map()),
+      designJson: designJson.text,
+    };
+    yield* watchThemeDirs(checkout);
+    return checkout.theme;
+  });
+
+  const themeOf = (tx: Tx) =>
+    tx.theme === undefined ? loadTheme(tx.checkout) : Effect.succeed(tx.theme);
+
+  /**
+   * Brings the held theme in line with the files after a change on disk. Text changes become
+   * one undo step, like a frame file edit, so earlier theme steps still undo in order. Installed
+   * packages change only with a dependency upgrade, which Lou can't undo here.
+   */
+  const syncTheme = Effect.fn("DesignCanvas.syncTheme")(function* (
+    checkout: Checkout,
+  ): Effect.fn.Return<void, DesignFileError> {
+    const entry = checkout.theme;
+    if (entry === null) return;
+    const designJson = yield* readThemeFile(checkout, DESIGN_JSON);
+    const resolved =
+      designJson.text === entry.designJson
+        ? { confirmed: entry.confirmed, files: entry.files }
+        : yield* themeRefs(checkout.root, decodedDesignFile(designJson.text));
+    const files = yield* readThemeFiles(checkout, resolved.files, new Map());
+    const held = (file: ThemeFileEntry) => entry.files.find((old) => old.path === file.path);
+    const diffs: ThemeFileOps[] = [];
+    for (const file of files) {
+      const old = held(file);
+      if (old === undefined || file.origin === "package" || old.text === file.text) continue;
+      diffs.push(diffOps(file.path, old.text ?? "", file.text ?? ""));
+    }
+    if (designJson.text !== entry.designJson) {
+      diffs.push(diffOps(DESIGN_JSON, entry.designJson ?? "", designJson.text ?? ""));
+    }
+    const unchanged =
+      diffs.length === 0 &&
+      sameFileList(entry.files, files) &&
+      files.every((file) => held(file)?.text === file.text && held(file)?.error === file.error);
+    if (unchanged) return;
+
+    const active = yield* turns.activeTurnsIn(checkout.root);
+    const actor: Actor =
+      active.length === 1 ? { kind: "agent", ...active[0]! } : { kind: "external" };
+    watchBatch += 1;
+    const batch = `file:${watchBatch}`;
+    const tx = new Tx({
+      checkout,
+      paths: pathsOf(checkout),
+      actor,
+      mutationId: batch,
+      groupId: actor.kind === "agent" ? undefined : batch,
+      persist: false,
+    });
+    let revision = entry.revision + 1;
+    if (diffs.length > 0) {
+      const applied = applyThemeMutation(
+        { revision: entry.revision, texts: themeTexts(entry) },
+        {
+          expectedRevision: entry.revision,
+          mutationId: batch,
+          actor,
+          ...(tx.groupId === undefined ? {} : { groupId: tx.groupId }),
+          files: diffs,
+        },
+      );
+      if (Result.isSuccess(applied)) {
+        tx.applied.push(applied.success.applied);
+        revision = applied.success.state.revision;
+      }
+    }
+    tx.theme = { revision, confirmed: resolved.confirmed, files, designJson: designJson.text };
+    tx.themeSplices = false;
+    yield* commit(tx, tx.applied.length > 0 ? { kind: "edit" } : { kind: "none" });
+  });
+
+  /**
+   * Stages theme splices (theme files and design.json) in a transaction. A change to design.json
+   * can change which files the theme is, so the file list is worked out again from it.
+   */
+  const applyTheme = Effect.fn("DesignCanvas.applyTheme")(function* (
+    tx: Tx,
+    files: ReadonlyArray<ThemeFileOps>,
+  ) {
+    const entry = yield* themeOf(tx);
+    const readOnly = entry.files.find(
+      (file) => file.origin === "package" && files.some((ops) => ops.path === file.path),
+    );
+    if (readOnly !== undefined) {
+      return yield* new DesignEditRejectedError({
+        code: "read_only",
+        explanation: `${readOnly.path} belongs to an installed design system, which is read-only.`,
+      });
+    }
+    const texts = themeTexts(entry);
+    const missing = new Set<string>();
+    for (const ops of files) {
+      if (texts.has(ops.path) || missing.has(ops.path)) continue;
+      const known = ops.path === DESIGN_JSON || entry.files.some((file) => file.path === ops.path);
+      // An undo can touch a file that isn't a theme file any more.
+      const text = known ? null : yield* readText(themePath(tx.checkout, ops.path));
+      if (text === null) missing.add(ops.path);
+      else texts.set(ops.path, text);
+    }
+    const result = applyThemeMutation(
+      { revision: entry.revision, texts },
+      {
+        expectedRevision: entry.revision,
+        mutationId: tx.mutationId,
+        actor: tx.actor,
+        ...(tx.groupId === undefined ? {} : { groupId: tx.groupId }),
+        files,
+      },
+    );
+    if (Result.isFailure(result)) {
+      return yield* result.failure._tag === "DesignStaleRevisionError"
+        ? Effect.fail(result.failure)
+        : Effect.fail(themeRejected(result.failure));
+    }
+    const { state, applied } = result.success;
+    // A file that didn't exist and is empty again stays missing (undoing its creation).
+    const after = (file: string): string | null => {
+      const text = state.texts.get(file) ?? "";
+      return text === "" && missing.has(file) ? null : text;
+    };
+    const known = new Map<string, ThemeRead>(
+      entry.files.map((file) => [
+        file.path,
+        { text: file.text, ...(file.error === undefined ? {} : { error: file.error }) },
+      ]),
+    );
+    for (const file of new Set(files.map((ops) => ops.path))) {
+      const text = after(file);
+      if (tx.persist) tx.rewrite(themePath(tx.checkout, file), text);
+      known.set(file, { text });
+    }
+    const designJson = known.has(DESIGN_JSON) ? known.get(DESIGN_JSON)!.text : entry.designJson;
+    const resolved =
+      designJson === entry.designJson
+        ? { confirmed: entry.confirmed, files: entry.files }
+        : yield* themeRefs(tx.checkout.root, decodedDesignFile(designJson));
+    tx.theme = {
+      revision: state.revision,
+      confirmed: resolved.confirmed,
+      files: yield* readThemeFiles(tx.checkout, resolved.files, known),
+      designJson,
+    };
+    tx.themeOps.push(...files);
+    tx.applied.push(applied);
+    return applied;
+  });
 
   /** Brings one frame in line with its file. */
   const syncFrame = Effect.fn("DesignCanvas.syncFrame")(function* (
@@ -842,7 +1319,11 @@ const make = Effect.gen(function* () {
 
   type SyncScope =
     | { readonly all: true }
-    | { readonly pagesFile: boolean; readonly pages: ReadonlySet<DesignPageId> };
+    | {
+        readonly pagesFile: boolean;
+        readonly pages: ReadonlySet<DesignPageId>;
+        readonly designJson?: boolean;
+      };
 
   const sync = Effect.fn("DesignCanvas.sync")(function* (
     checkout: Checkout,
@@ -888,15 +1369,17 @@ const make = Effect.gen(function* () {
   const scopeOf = (checkout: Checkout, files: ReadonlyArray<string>): SyncScope => {
     const pages = new Set<DesignPageId>();
     let pagesFile = false;
+    let designJson = false;
     for (const file of files) {
       const relative = path.relative(checkout.designDir, file);
       if (relative === "" || relative.startsWith("..") || path.isAbsolute(relative))
         return { all: true };
       const [first, ...rest] = relative.split(path.sep);
       if (first === "pages.json" && rest.length === 0) pagesFile = true;
+      else if (first === "design.json" && rest.length === 0) designJson = true;
       else if (isPageId(first)) pages.add(first);
     }
-    return { pagesFile, pages };
+    return { pagesFile, pages, designJson };
   };
 
   const watch = Effect.fn("DesignCanvas.watch")(
@@ -908,7 +1391,13 @@ const make = Effect.gen(function* () {
             Stream.map((event) => path.resolve(checkout.designDir, event.path)),
             Stream.groupedWithin(512, "60 millis"),
             Stream.runForEach((files) =>
-              checkout.lock.withPermit(sync(checkout, scopeOf(checkout, files), "watch")),
+              checkout.lock.withPermit(
+                Effect.gen(function* () {
+                  const scope = scopeOf(checkout, files);
+                  yield* sync(checkout, scope, "watch");
+                  if ("all" in scope || scope.designJson) yield* syncTheme(checkout);
+                }),
+              ),
             ),
           );
         } else {
@@ -917,7 +1406,9 @@ const make = Effect.gen(function* () {
             Stream.runHead,
           );
         }
-        yield* checkout.lock.withPermit(sync(checkout, { all: true }, "watch"));
+        yield* checkout.lock.withPermit(
+          sync(checkout, { all: true }, "watch").pipe(Effect.andThen(syncTheme(checkout))),
+        );
         // A watch only ends when its folder goes; give the next one a moment.
         yield* Effect.sleep("250 millis");
       }
@@ -951,6 +1442,8 @@ const make = Effect.gen(function* () {
           history: emptyHistory,
           markers: [],
           results: new Map(),
+          theme: null,
+          themeDirs: new Set(),
         };
         yield* sync(checkout, { all: true }, "load");
         checkouts.set(root, checkout);
@@ -1192,6 +1685,44 @@ const make = Effect.gen(function* () {
     "deleteNodes",
     deleteNodesEdit,
     (revision) => ({ revision, issues: [] }),
+  );
+
+  const setModes = edit<DesignSetModesInput, DesignFrameEditResult>("setModes", (tx, input) =>
+    Effect.gen(function* () {
+      const { page } = yield* requirePage(tx, input.pageId);
+      const { entry } = yield* requireFrame(tx, page, input.pageId, input.frameId);
+      yield* assertUnlocked(tx.checkout, tx.actor, input.pageId, input.frameId);
+      yield* expectRevision(input.expectedRevision, entry.revision);
+      const doc = yield* assertReadable(entry, input.pageId, input.frameId);
+      const theme = parsedTheme(yield* themeOf(tx));
+      // A node's ops depend on its classes, so each one is worked out on the doc so far.
+      let state: FrameState = { revision: entry.revision, doc };
+      const ops: FrameOp[] = [];
+      for (const update of input.updates) {
+        for (const nodeId of update.nodeIds) {
+          const built = setModesOps(state.doc!, nodeId, theme, update);
+          if (Result.isFailure(built)) return yield* modeRejected(built.failure);
+          if (built.success.length === 0) continue;
+          const next = yield* fromStep(
+            applyFrameMutation(state, {
+              pageId: input.pageId,
+              frameId: input.frameId,
+              expectedRevision: state.revision,
+              mutationId: tx.mutationId,
+              actor: tx.actor,
+              ops: built.success,
+            }),
+          );
+          state = next.state;
+          ops.push(...built.success);
+        }
+      }
+      if (ops.length === 0) return { revision: entry.revision, issues: [] };
+      const applied = yield* fromStep(
+        tx.applyFrame(input.pageId, input.frameId, entry.revision, ops),
+      );
+      return { revision: applied.revision, issues: [] };
+    }),
   );
 
   const createFrame = edit<DesignCreateFrameInput, DesignCreateFrameResult>(
@@ -1440,6 +1971,159 @@ const make = Effect.gen(function* () {
     return yield* run(cwd, { kind: "user" }, input);
   });
 
+  const framesOf = (tx: Tx) =>
+    [...new Set([...tx.checkout.frames.keys(), ...tx.frames.keys()])].map((key) => {
+      const [pageId, frameId] = key.split("/") as [DesignPageId, DesignFrameId];
+      return { pageId, frameId, entry: tx.frame(pageId, frameId) };
+    });
+
+  const readable = (entry: FrameEntry): entry is FrameEntry & { readonly doc: FrameDoc } =>
+    entry.doc !== null && entry.error === undefined && entry.canRewrite;
+
+  const frameUsages = (tx: Tx, name: string): ReadonlyArray<DesignTokenUsage> =>
+    framesOf(tx).flatMap(({ pageId, frameId, entry }) => {
+      if (!readable(entry)) return [];
+      const nodeIds = frameTokenUsage(entry.doc, name);
+      return nodeIds.length === 0 ? [] : [{ pageId, frameId, nodeIds: [...nodeIds] }];
+    });
+
+  const applyThemeEdit = edit<DesignThemeEditInput, DesignEditTokensResult>(
+    "applyThemeEdit",
+    (tx, input) =>
+      Effect.gen(function* () {
+        const entry = yield* themeOf(tx);
+        yield* expectRevision(input.expectedRevision, entry.revision);
+        const designFile = decodedDesignFile(entry.designJson);
+        const planned = planThemeEdits(
+          parsedTheme(entry),
+          input.edits,
+          designFile?.collections ?? [],
+        );
+        if (Result.isFailure(planned)) return yield* themeRejected(planned.failure);
+
+        // Frames and design.json follow a rename (or a delete's replacement) in the same step.
+        const framesChanged = new Map<string, DesignEditTokensResult["framesChanged"][number]>();
+        const unreadable = new Set<string>();
+        const oldNames: string[] = [];
+        let nextDesignFile = designFile;
+        for (const change of input.edits) {
+          if (change.type !== "renameToken" && change.type !== "deleteToken") continue;
+          const to = change.type === "renameToken" ? change.newName : (change.replaceWith ?? null);
+          if (nextDesignFile !== null) {
+            nextDesignFile = renameTokenInDesignFile(nextDesignFile, change.name, to);
+          }
+          if (to === null) {
+            const usages = frameUsages(tx, change.name);
+            if (usages.length > 0) {
+              return yield* new DesignTokenInUseError({ token: change.name, usages });
+            }
+            continue;
+          }
+          oldNames.push(change.name);
+          for (const { pageId, frameId, entry: frame } of framesOf(tx)) {
+            if (!readable(frame)) {
+              // Never rewritten (it would lose content), so it's listed with the code to fix.
+              if (frame.text?.includes(change.name))
+                unreadable.add(`design/${pageId}/${frameId}.html`);
+              continue;
+            }
+            const ops = renameTokenOps(frame.doc, change.name, to, change.type === "renameToken");
+            if (ops.length === 0) continue;
+            yield* assertUnlocked(tx.checkout, tx.actor, pageId, frameId);
+            const applied = yield* fromStep(tx.applyFrame(pageId, frameId, frame.revision, ops));
+            framesChanged.set(frameKey(pageId, frameId), {
+              pageId,
+              frameId,
+              revision: applied.revision,
+            });
+          }
+        }
+        const files = [...planned.success.files];
+        if (
+          designFile !== null &&
+          nextDesignFile !== null &&
+          !sameJson(designFile, nextDesignFile)
+        ) {
+          files.push(
+            diffOps(DESIGN_JSON, entry.designJson ?? "", encodeDesignFile(nextDesignFile)),
+          );
+        }
+        if (files.length > 0) yield* applyTheme(tx, files);
+        const codeFiles =
+          oldNames.length === 0
+            ? []
+            : [
+                ...unreadable,
+                ...(yield* findCodeFilesUsing(
+                  tx.checkout.root,
+                  oldNames,
+                  new Set(tx.themeState().files.map((file) => file.path)),
+                ).pipe(Effect.provideContext(platform))),
+              ];
+        return {
+          revision: tx.themeState().revision,
+          framesChanged: [...framesChanged.values()],
+          codeFiles,
+        };
+      }),
+  );
+
+  const updateDesignFile: DesignCanvas["Service"]["updateDesignFile"] = Effect.fn(
+    "DesignCanvas.updateDesignFile",
+  )(function* (cwd, input) {
+    const run = edit<DesignFileInput, { readonly revision: number }>("designFile", (tx) =>
+      Effect.gen(function* () {
+        const entry = yield* themeOf(tx);
+        yield* expectRevision(input.expectedRevision, entry.revision);
+        if (Result.isFailure(decodeDesignFile(input.designJson))) {
+          return yield* invalidEdit(
+            "design.json doesn't match the design file format: version 1, then optional themes and collections.",
+          );
+        }
+        const before = entry.designJson ?? "";
+        if (input.designJson !== before) {
+          yield* applyTheme(tx, [diffOps(DESIGN_JSON, before, input.designJson)]);
+        }
+        return { revision: tx.themeState().revision };
+      }),
+    );
+    return yield* run(cwd, { kind: "user" }, input);
+  });
+
+  const themeSnapshot = (entry: ThemeEntry): DesignThemeSnapshot => ({
+    revision: entry.revision,
+    confirmed: entry.confirmed,
+    designJson: entry.designJson,
+    ...(entry.designJson !== null && decodedDesignFile(entry.designJson) === null
+      ? { designJsonError: "design/design.json doesn't match the design file format." }
+      : {}),
+    files: [...entry.files],
+  });
+
+  const readTheme: DesignCanvas["Service"]["readTheme"] = Effect.fn("DesignCanvas.readTheme")(
+    function* (cwd) {
+      return yield* withCheckout(cwd, (checkout) =>
+        loadTheme(checkout).pipe(Effect.map(themeSnapshot)),
+      );
+    },
+  );
+
+  const listTokens: DesignCanvas["Service"]["listTokens"] = Effect.fn("DesignCanvas.listTokens")(
+    function* (cwd, input) {
+      return yield* withCheckout(cwd, (checkout) =>
+        loadTheme(checkout).pipe(
+          Effect.map((entry) =>
+            tokenList(parsedTheme(entry), input, {
+              revision: entry.revision,
+              files: entry.files,
+              overrides: decodedDesignFile(entry.designJson)?.collections ?? [],
+            }),
+          ),
+        ),
+      );
+    },
+  );
+
   const replay = (direction: "undo" | "redo") =>
     Effect.fn(`DesignCanvas.${direction}`)(function* (cwd: string) {
       return yield* withCheckout(cwd, (checkout) =>
@@ -1456,6 +2140,11 @@ const make = Effect.gen(function* () {
             groupId: mutationId,
             persist: true,
           });
+          // A step's theme entries apply as one theme change, so clients get one splice event.
+          const themeFiles = taken.step.entries.flatMap((entry) =>
+            entry.scope === "theme" ? entry.files : [],
+          );
+          if (themeFiles.length > 0) yield* applyTheme(tx, themeFiles);
           for (const entry of taken.step.entries) {
             if (entry.scope === "frame") {
               const { revision } = tx.frame(entry.pageId, entry.frameId);
@@ -1467,7 +2156,6 @@ const make = Effect.gen(function* () {
             } else if (entry.scope === "pages") {
               yield* fromStep(tx.applyPages(tx.pagesState().revision, entry.ops));
             }
-            // Theme steps are recorded once the theme service lands (step 2 Phase B).
           }
           checkout.history = taken.history;
           yield* commit(tx, { kind: direction, step: taken.step });
@@ -1679,10 +2367,12 @@ const make = Effect.gen(function* () {
         return yield* checkout.lock.withPermit(
           Effect.gen(function* () {
             const subscription = yield* PubSub.subscribe(checkout.events);
+            const theme = yield* loadTheme(checkout);
             const initial: DesignCanvasEvent[] = [
               { type: "pages", list: pageList(checkout) },
               { type: "markers", markers: [...checkout.markers] },
               { type: "history", history: historyState(checkout) },
+              { type: "theme", revision: theme.revision },
             ];
             return Stream.concat(
               Stream.fromIterable(initial),
@@ -1714,6 +2404,11 @@ const make = Effect.gen(function* () {
     duplicateNodes,
     deleteNodes,
     applyUserMutation,
+    setModes,
+    readTheme,
+    listTokens,
+    applyThemeEdit,
+    updateDesignFile,
     undo: replay("undo"),
     redo: replay("redo"),
     setWorkingOn,

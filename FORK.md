@@ -68,3 +68,5 @@ Places where loucode edits upstream T3 Code files (ADR 0021). Fork code lives in
 - `apps/server/src/observability/RpcInstrumentation.ts`: the "design" aggregate for the theme RPCs.
 - `packages/design-core/src/css.ts`: parsed items carry source offsets, so theme edits splice only value text.
 - `packages/design-core/src/history.ts`: a `theme` undo entry for theme file splices.
+- `apps/server/src/provider/agentContextBudget.json`: the MCP tool list grows by `design_list_tokens`, `design_edit_tokens` and `design_set_modes` (63,431 bytes; a PR needs the agent-context-increase label).
+- `evals/mcp-tool-use/cases/design-canvas.ndjson`: a guard case for `design_set_modes` (dark mode on a frame is the theme's mode, not hand-written colours).

@@ -7,8 +7,10 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as Queue from "effect/Queue";
+import * as Result from "effect/Result";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
+import { applySplices } from "@t3tools/design-core/themeEdits";
 
 import * as DesignCanvas from "./DesignCanvas.ts";
 import * as DesignTurns from "./DesignTurns.ts";
@@ -18,89 +20,107 @@ const agent = { kind: "agent", threadId: threadA } as const;
 const user = { kind: "user" } as const;
 
 // A real checkout on disk with a scripted watcher and turn source, so tests decide when the
-// canvas sees a file change and when a turn ends.
-const makeHarness = Effect.gen(function* () {
-  const fs = yield* FileSystem.FileSystem;
-  const path = yield* Path.Path;
-  const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-design-canvas-" });
-  const designDir = path.join(root, "design");
-  yield* fs.makeDirectory(designDir);
-  const watchEvents = yield* Queue.unbounded<FileSystem.WatchEvent>();
-  const turnEnds = yield* Queue.unbounded<ThreadId>();
-  const context = yield* Layer.build(
-    DesignCanvas.layer.pipe(
-      Layer.provide(
-        Layer.succeed(DesignTurns.DesignTurns, {
-          currentTurn: () => Effect.succeed("turn-1"),
-          activeTurnsIn: () => Effect.succeed([]),
-          turnEnds: Stream.fromQueue(turnEnds),
-        }),
+// canvas sees a file change and when a turn ends. `files` are written before the canvas opens.
+const makeHarness = (files: Readonly<Record<string, string>>) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-design-canvas-" });
+    const designDir = path.join(root, "design");
+    yield* fs.makeDirectory(designDir);
+    for (const [file, text] of Object.entries(files)) {
+      yield* fs.makeDirectory(path.dirname(path.join(root, file)), { recursive: true });
+      yield* fs.writeFileString(path.join(root, file), text);
+    }
+    // design/ has its own watcher; theme folders share the other queue.
+    const watchEvents = yield* Queue.unbounded<FileSystem.WatchEvent>();
+    const themeEvents = yield* Queue.unbounded<FileSystem.WatchEvent>();
+    const turnEnds = yield* Queue.unbounded<ThreadId>();
+    const context = yield* Layer.build(
+      DesignCanvas.layer.pipe(
+        Layer.provide(
+          Layer.succeed(DesignTurns.DesignTurns, {
+            currentTurn: () => Effect.succeed("turn-1"),
+            activeTurnsIn: () => Effect.succeed([]),
+            turnEnds: Stream.fromQueue(turnEnds),
+          }),
+        ),
+        Layer.provide(
+          Layer.succeed(FileSystem.FileSystem, {
+            ...fs,
+            watch: (dir) => Stream.fromQueue(dir === designDir ? watchEvents : themeEvents),
+          }),
+        ),
       ),
-      Layer.provide(
-        Layer.succeed(FileSystem.FileSystem, { ...fs, watch: () => Stream.fromQueue(watchEvents) }),
-      ),
-    ),
-  );
-  const canvas = Context.get(context, DesignCanvas.DesignCanvas);
-  const events = yield* Queue.unbounded<DesignCanvasEvent>();
-  yield* canvas.changes(root).pipe(
-    Stream.runForEach((event) => Queue.offer(events, event)),
-    Effect.forkScoped,
-  );
-  // The first three events are the subscription's snapshot: pages, markers, history.
-  yield* Queue.takeN(events, 3);
+    );
+    const canvas = Context.get(context, DesignCanvas.DesignCanvas);
+    const events = yield* Queue.unbounded<DesignCanvasEvent>();
+    yield* canvas.changes(root).pipe(
+      Stream.runForEach((event) => Queue.offer(events, event)),
+      Effect.forkScoped,
+    );
+    // The first four events are the subscription's snapshot: pages, markers, history, theme.
+    yield* Queue.takeN(events, 4);
 
-  const framePath = (pageId: string, frameId: string) =>
-    path.join(designDir, pageId, `${frameId}.html`);
-  const fileChanged = (...files: ReadonlyArray<string>) =>
-    Effect.gen(function* () {
-      for (const file of files) yield* Queue.offer(watchEvents, { _tag: "Update", path: file });
-      yield* TestClock.adjust("100 millis");
+    const framePath = (pageId: string, frameId: string) =>
+      path.join(designDir, pageId, `${frameId}.html`);
+    const fileChanged = (...files: ReadonlyArray<string>) =>
+      Effect.gen(function* () {
+        for (const file of files) {
+          const queue = file.startsWith(designDir + path.sep) ? watchEvents : themeEvents;
+          yield* Queue.offer(queue, { _tag: "Update", path: file });
+        }
+        yield* TestClock.adjust("100 millis");
+      });
+    // Skips the events earlier edits published until the one the test is about.
+    const nextEvent = <T extends DesignCanvasEvent["type"]>(
+      type: T,
+      matches: (event: Extract<DesignCanvasEvent, { type: T }>) => boolean = () => true,
+    ) =>
+      Effect.gen(function* () {
+        while (true) {
+          const event = yield* Queue.take(events);
+          if (event.type !== type) continue;
+          const typed = event as Extract<DesignCanvasEvent, { type: T }>;
+          if (matches(typed)) return typed;
+        }
+      });
+    const createFrame = Effect.gen(function* () {
+      const page = yield* canvas.createPage(root, agent, {
+        expectedPagesRevision: 0,
+        name: "Home",
+      });
+      const frame = yield* canvas.createFrame(root, agent, {
+        pageId: page.pageId,
+        expectedPageRevision: page.pageRevision,
+        name: "Hero",
+        width: 800,
+        height: "auto",
+        html: '<div data-id="hero"><p data-id="title">Hi</p></div>',
+      });
+      return frame;
     });
-  // Skips the events earlier edits published until the one the test is about.
-  const nextEvent = <T extends DesignCanvasEvent["type"]>(
-    type: T,
-    matches: (event: Extract<DesignCanvasEvent, { type: T }>) => boolean = () => true,
-  ) =>
-    Effect.gen(function* () {
-      while (true) {
-        const event = yield* Queue.take(events);
-        if (event.type !== type) continue;
-        const typed = event as Extract<DesignCanvasEvent, { type: T }>;
-        if (matches(typed)) return typed;
-      }
-    });
-  const createFrame = Effect.gen(function* () {
-    const page = yield* canvas.createPage(root, agent, { expectedPagesRevision: 0, name: "Home" });
-    const frame = yield* canvas.createFrame(root, agent, {
-      pageId: page.pageId,
-      expectedPageRevision: page.pageRevision,
-      name: "Hero",
-      width: 800,
-      height: "auto",
-      html: '<div data-id="hero"><p data-id="title">Hi</p></div>',
-    });
-    return frame;
+    return {
+      fs,
+      path,
+      root,
+      designDir,
+      canvas,
+      turnEnds,
+      framePath,
+      fileChanged,
+      nextEvent,
+      createFrame,
+    };
   });
-  return {
-    fs,
-    path,
-    root,
-    designDir,
-    canvas,
-    turnEnds,
-    framePath,
-    fileChanged,
-    nextEvent,
-    createFrame,
-  };
-});
 
 const harness = <A, E>(
   test: (
-    h: Effect.Success<typeof makeHarness>,
+    h: Effect.Success<ReturnType<typeof makeHarness>>,
   ) => Effect.Effect<A, E, FileSystem.FileSystem | Path.Path>,
-) => makeHarness.pipe(Effect.flatMap(test), Effect.scoped, Effect.provide(NodeServices.layer));
+  files: Readonly<Record<string, string>> = {},
+) =>
+  makeHarness(files).pipe(Effect.flatMap(test), Effect.scoped, Effect.provide(NodeServices.layer));
 
 it.effect("refuses a stale revision and applies a retried mutation once", () =>
   harness(({ root, canvas, createFrame }) =>
@@ -336,4 +356,270 @@ it.effect("lists pages in pages.json order, then unlisted page folders by name",
       ["zeta", "alpha", "beta", "mid"],
     );
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+const THEME_FILE = "src/index.css";
+const THEME = `:root {
+  --primary: oklch(0.205 0 0);
+  --ring: oklch(0.708 0 0);
+}
+
+.dark {
+  --primary: oklch(0.922 0 0);
+}
+`;
+const themeFiles = { [THEME_FILE]: THEME };
+
+it.effect("theme edits undo and redo byte for byte, refuse a stale revision, and retry once", () =>
+  harness(
+    ({ fs, path, root, canvas, nextEvent }) =>
+      Effect.gen(function* () {
+        const file = path.join(root, THEME_FILE);
+        const read = yield* canvas.readTheme(root);
+        assert.isFalse(read.confirmed);
+        assert.deepStrictEqual(
+          read.files.map((theme) => [theme.path, theme.origin]),
+          [[THEME_FILE, "project"]],
+        );
+        const edit = {
+          expectedRevision: read.revision,
+          mutationId: "t-1",
+          edits: [
+            { type: "setValue", name: "--primary", mode: ".dark", value: "oklch(0.7 0.15 250)" },
+            { type: "createToken", name: "--chart-4", value: "oklch(0.8 0.1 90)" },
+          ] as const,
+        };
+        const first = yield* canvas.applyThemeEdit(root, user, edit);
+        assert.deepStrictEqual(yield* canvas.applyThemeEdit(root, user, edit), first);
+        assert.strictEqual(first.revision, read.revision + 1);
+        const after = yield* fs.readFileString(file);
+        assert.include(after, "--primary: oklch(0.7 0.15 250);");
+        assert.include(after, "--chart-4: oklch(0.8 0.1 90);");
+
+        // Other views get the change as splices on the text they hold.
+        const event = yield* nextEvent("theme", (theme) => theme.revision === first.revision);
+        assert.deepStrictEqual(event.change, { kind: "edit", actor: "user" });
+        const applied = applySplices(THEME, event.splices?.[0]?.splices ?? []);
+        assert.strictEqual(Result.isSuccess(applied) ? applied.success.text : null, after);
+
+        const stale = yield* canvas
+          .applyThemeEdit(root, user, { ...edit, mutationId: "t-2" })
+          .pipe(Effect.flip);
+        assert.strictEqual(stale._tag, "DesignStaleRevisionError");
+
+        assert.isTrue((yield* canvas.undo(root)).applied);
+        assert.strictEqual(yield* fs.readFileString(file), THEME);
+        const undone = yield* nextEvent("theme", (theme) => theme.revision === first.revision + 1);
+        assert.deepStrictEqual(undone.change, { kind: "undo", actor: "user" });
+        yield* canvas.redo(root);
+        assert.strictEqual(yield* fs.readFileString(file), after);
+      }),
+    themeFiles,
+  ),
+);
+
+const frameUsing = (canvas: DesignCanvas.DesignCanvas["Service"], root: string, value: string) =>
+  Effect.gen(function* () {
+    const page = yield* canvas.createPage(root, user, { expectedPagesRevision: 0, name: "Home" });
+    return yield* canvas.createFrame(root, user, {
+      pageId: page.pageId,
+      expectedPageRevision: page.pageRevision,
+      name: "Hero",
+      width: 800,
+      height: "auto",
+      html: `<style>[data-id="hero"] { color: ${value}; }</style><div data-id="hero"><p data-id="title">Hi</p></div>`,
+    });
+  });
+
+it.effect(
+  "a rename rewrites the theme, design.json and frames as one undo step, and lists code to fix",
+  () =>
+    harness(
+      ({ fs, path, root, designDir, canvas, framePath }) =>
+        Effect.gen(function* () {
+          const frame = yield* frameUsing(canvas, root, "var(--primary)");
+          const files = {
+            theme: path.join(root, THEME_FILE),
+            design: path.join(designDir, "design.json"),
+            frame: framePath(frame.pageId, frame.frameId),
+          };
+          const before = {
+            theme: yield* fs.readFileString(files.theme),
+            design: yield* fs.readFileString(files.design),
+            frame: yield* fs.readFileString(files.frame),
+          };
+          const { revision } = yield* canvas.readTheme(root);
+          const result = yield* canvas.applyThemeEdit(root, agent, {
+            expectedRevision: revision,
+            edits: [{ type: "renameToken", name: "--primary", newName: "--brand" }],
+          });
+          assert.deepStrictEqual(result.codeFiles, ["src/button.tsx"]);
+          assert.deepStrictEqual(
+            result.framesChanged.map((changed) => changed.frameId),
+            [frame.frameId],
+          );
+          assert.include(yield* fs.readFileString(files.frame), "var(--brand)");
+          assert.include(yield* fs.readFileString(files.design), '"--brand"');
+          assert.notInclude(yield* fs.readFileString(files.theme), "--primary");
+
+          assert.isTrue((yield* canvas.undo(root)).applied);
+          assert.deepStrictEqual(
+            {
+              theme: yield* fs.readFileString(files.theme),
+              design: yield* fs.readFileString(files.design),
+              frame: yield* fs.readFileString(files.frame),
+            },
+            before,
+          );
+        }),
+      {
+        ...themeFiles,
+        "design/design.json": `${JSON.stringify({
+          version: 1,
+          collections: [{ id: "brand", name: "Brand", tokens: ["--primary", "--ring"] }],
+        })}\n`,
+        "src/button.tsx": 'export const style = { color: "var(--primary)" };\n',
+        "src/other.tsx": 'export const style = { color: "var(--primary-foreground)" };\n',
+      },
+    ),
+);
+
+it.effect("refuses to delete a token frames use, unless it names a replacement", () =>
+  harness(
+    ({ fs, root, canvas, framePath }) =>
+      Effect.gen(function* () {
+        const frame = yield* frameUsing(canvas, root, "var(--primary)");
+        const { revision } = yield* canvas.readTheme(root);
+        const refused = yield* canvas
+          .applyThemeEdit(root, agent, {
+            expectedRevision: revision,
+            edits: [{ type: "deleteToken", name: "--primary" }],
+          })
+          .pipe(Effect.flip);
+        assert.strictEqual(refused._tag, "DesignTokenInUseError");
+        assert.deepStrictEqual(refused._tag === "DesignTokenInUseError" ? refused.usages : [], [
+          { pageId: frame.pageId, frameId: frame.frameId, nodeIds: ["hero"] },
+        ]);
+
+        const replaced = yield* canvas.applyThemeEdit(root, agent, {
+          expectedRevision: revision,
+          edits: [{ type: "deleteToken", name: "--primary", replaceWith: "--ring" }],
+        });
+        assert.strictEqual(replaced.revision, revision + 1);
+        assert.include(
+          yield* fs.readFileString(framePath(frame.pageId, frame.frameId)),
+          "var(--ring)",
+        );
+      }),
+    themeFiles,
+  ),
+);
+
+it.effect("refuses edits to an installed design system; override writes the project's theme", () =>
+  harness(
+    ({ fs, path, root, canvas }) =>
+      Effect.gen(function* () {
+        const read = yield* canvas.readTheme(root);
+        assert.deepStrictEqual(
+          read.files.map(({ path: file, origin, packageName, packageVersion }) => ({
+            file,
+            origin,
+            packageName,
+            packageVersion,
+          })),
+          [
+            {
+              file: "node_modules/@acme/ui/theme.css",
+              origin: "package",
+              packageName: "@acme/ui",
+              packageVersion: "2.1.0",
+            },
+            {
+              file: THEME_FILE,
+              origin: "project",
+              packageName: undefined,
+              packageVersion: undefined,
+            },
+          ],
+        );
+        const setBrand = {
+          type: "setValue",
+          name: "--brand",
+          value: "oklch(0.5 0.2 140)",
+        } as const;
+        const refused = yield* canvas
+          .applyThemeEdit(root, user, { expectedRevision: read.revision, edits: [setBrand] })
+          .pipe(Effect.flip);
+        assert.strictEqual(
+          refused._tag === "DesignEditRejectedError" ? refused.code : null,
+          "read_only",
+        );
+
+        yield* canvas.applyThemeEdit(root, user, {
+          expectedRevision: read.revision,
+          edits: [{ ...setBrand, override: true }],
+        });
+        assert.include(
+          yield* fs.readFileString(path.join(root, THEME_FILE)),
+          "--brand: oklch(0.5 0.2 140);",
+        );
+        assert.strictEqual(
+          yield* fs.readFileString(path.join(root, "node_modules/@acme/ui/theme.css")),
+          ":root {\n  --brand: oklch(0.6 0.2 30);\n}\n",
+        );
+      }),
+    {
+      [THEME_FILE]: `@import "@acme/ui/theme.css";\n\n${THEME}`,
+      "node_modules/@acme/ui/package.json": '{ "name": "@acme/ui", "version": "2.1.0" }\n',
+      "node_modules/@acme/ui/theme.css": ":root {\n  --brand: oklch(0.6 0.2 30);\n}\n",
+    },
+  ),
+);
+
+it.effect("a theme file changed on disk bumps the revision and tells clients to re-read", () =>
+  harness(
+    ({ fs, path, root, canvas, fileChanged, nextEvent }) =>
+      Effect.gen(function* () {
+        const { revision } = yield* canvas.readTheme(root);
+        const file = path.join(root, THEME_FILE);
+        const edited = THEME.replace("oklch(0.708 0 0)", "oklch(0.5 0 0)");
+        yield* fs.writeFileString(file, edited);
+        yield* fileChanged(file);
+        const event = yield* nextEvent("theme", (theme) => theme.revision === revision + 1);
+        assert.isUndefined(event.splices);
+        const read = yield* canvas.readTheme(root);
+        assert.strictEqual(read.revision, revision + 1);
+        assert.strictEqual(read.files[0]?.text, edited);
+        // The change is an undo step like any other, so earlier theme steps still undo in order.
+        yield* canvas.undo(root);
+        assert.strictEqual(yield* fs.readFileString(file), THEME);
+      }),
+    themeFiles,
+  ),
+);
+
+it.effect("sets a mode on a node as the theme's class, and clears it again", () =>
+  harness(
+    ({ root, canvas }) =>
+      Effect.gen(function* () {
+        const frame = yield* frameUsing(canvas, root, "var(--primary)");
+        const target = { pageId: frame.pageId, frameId: frame.frameId };
+        const set = yield* canvas.setModes(root, agent, {
+          ...target,
+          expectedRevision: frame.revision,
+          updates: [{ nodeIds: ["hero"], set: [".dark"] }],
+        });
+        assert.include(
+          (yield* canvas.readFrame(root, target)).html ?? "",
+          '<div data-id="hero" class="dark">',
+        );
+        yield* canvas.setModes(root, agent, {
+          ...target,
+          expectedRevision: set.revision,
+          updates: [{ nodeIds: ["hero"], clear: [".dark"] }],
+        });
+        assert.notInclude((yield* canvas.readFrame(root, target)).html ?? "", "dark");
+      }),
+    themeFiles,
+  ),
 );
