@@ -22,6 +22,18 @@ Step 2 reads and edits the project's theme CSS (ADR 0008) and adds the library f
 - **External design systems** (an installed package) are read-only, with "Override here" (writes an override into the project's theme) and "Edit in design system" (opens it when it lives in the workspace).
 - **Agent tools:** `design_list_tokens`, `design_edit_tokens`, `design_set_modes`.
 
+Contract details (Lou accepted the recommended answers):
+
+- **What counts as a mode:** a class or attribute that changes a token the base also sets, one a `@custom-variant` names, or an empty block just added. Everything else is listed under "Kept as written" with file and line. On loucode, `.wco`, `.thread-details-stack` and `.electron-windows` count; a "hide these mode groups" list in `design.json` can come later.
+- **Light inside dark** is offered only when the theme has a light scope. Otherwise "Light" shows as unavailable with a hint to add a light mode; the canvas never invents a scope.
+- **`prefers-color-scheme`-only themes:** the Tokens view edits the dark column; the canvas gets a "preview as dark" switch that isn't saved to any file.
+- **Removing a mode frames still use** leaves the frames alone; the Tokens view shows how many frames still use it.
+- **Creating a token** doesn't add a Tailwind utility line (`--color-x: var(--x)`) in step 2.
+- **Prefix collections** form at 3 tokens sharing a prefix.
+- **Collection names** are British English ("Colour").
+- **Renaming a mode** is out of step 2; add the new mode and remove the old one.
+- Frame modes live in the frame HTML, not `page.json`. One revision covers all theme files and `design.json`. Delete is refused while another token aliases it unless a replacement is given.
+
 ## Consequences
 
 Mode switches are ordinary HTML edits, so undo, revisions and agent edits work as in steps 0 and 1. The renderer must turn the theme's mode selectors into rules that work inside each frame's shadow root.
