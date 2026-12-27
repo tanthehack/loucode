@@ -2,6 +2,8 @@
 // `@variant dark`, `@theme`) don't work in a frame's shadow root, so each mode becomes a rule on
 // its class or attribute, which any element in the frame can carry: the frame's root for a frame
 // mode, a child for an element mode. On the canvas tokens get the `--lc-` namespace.
+import type { DesignModeKey } from "@t3tools/contracts/designCanvas";
+
 import { toCanvasCss, type FrameCssTarget } from "./frameCss.ts";
 import { tokenRefs } from "./model.ts";
 import type { Theme, TokenDeclaration } from "./theme.ts";
@@ -21,12 +23,15 @@ const rule = (
 };
 
 /**
- * One stylesheet with every token: the base on the frame host (or `:root` for a whole
- * document), then a rule per mode. `prefers-color-scheme` copies of a mode are left out, since
- * the mode's own rule carries its values; a theme with only `prefers-color-scheme` keeps it as
- * a media query.
+ * Every token: the base on the frame host (or `:root`), then a rule per mode. `prefers-color-
+ * scheme` copies of a mode are left out; a theme with only `prefers-color-scheme` keeps it as a
+ * media query, unless `media` pins it: listed modes apply, others don't ("preview as dark").
  */
-export function emitThemeCss(theme: Theme, target: FrameCssTarget): string {
+export function emitThemeCss(
+  theme: Theme,
+  target: FrameCssTarget,
+  options: { readonly media?: ReadonlyArray<DesignModeKey> } = {},
+): string {
   const canvas = target === "canvas";
   const host = canvas ? ":host" : ":root";
   const tokens = [...theme.tokens.values()];
@@ -53,7 +58,9 @@ export function emitThemeCss(theme: Theme, target: FrameCssTarget): string {
   for (const mode of modes) {
     const values = valuesIn(mode.key);
     if (mode.selector !== null) rules.push(rule(mode.selector, values, canvas));
-    else rules.push(`@media ${mode.key} {\n${rule(host, values, canvas, "  ")}\n}`);
+    else if (options.media === undefined)
+      rules.push(`@media ${mode.key} {\n${rule(host, values, canvas, "  ")}\n}`);
+    else if (options.media.includes(mode.key)) rules.push(rule(host, values, canvas));
   }
   return rules.join("\n");
 }

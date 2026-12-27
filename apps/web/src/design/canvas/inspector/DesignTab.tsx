@@ -32,6 +32,16 @@ import {
 import { Slider, SliderLabel, SliderValue } from "../../../components/ui/slider";
 import { Toggle, ToggleGroup } from "../../../components/ui/toggle-group";
 import type { InspectorActions } from "./inspectorActions";
+import type { ModeChange, ModeRow } from "./modeRows";
+import { ModesSection } from "./ModesSection";
+import {
+  chipFor,
+  takesTokens,
+  TokenChipField,
+  TokenPickerButton,
+  type InspectorTokens,
+  type TokenTarget,
+} from "./TokenControls";
 import {
   CssColorField,
   CssNumberField,
@@ -68,6 +78,21 @@ export interface DesignTabProps {
   readonly agentEdited: (field: FieldView) => boolean;
   /** Set when the selection is one frame's root. */
   readonly frame: FrameGeometry | null;
+  /** The project's tokens, once the theme is read; fields then offer them (ADR 0037). */
+  readonly tokens?: InspectorTokens | null;
+  /** Mode rows for the selected node; absent without a theme. */
+  readonly modes?: {
+    readonly rows: ReadonlyArray<ModeRow>;
+    readonly systemDark: boolean;
+    readonly frame: boolean;
+    readonly onChange: (change: ModeChange) => void;
+  } | null;
+}
+
+/** A field's token chip (instead of its control) or picker button (after it). */
+export interface TokenParts {
+  readonly chip: ReactNode | null;
+  readonly button: ReactNode | null;
 }
 
 const options = (...values: ReadonlyArray<string>) =>
@@ -92,6 +117,48 @@ const isBase = (target: DesignStyleTarget) =>
 export function DesignTab(props: DesignTabProps) {
   const [opened, setOpened] = useState<Partial<Record<SectionKey, boolean>>>({});
   const { view, actions, disabled } = props;
+  const tokens = props.tokens ?? null;
+
+  const tokenParts = (
+    target: TokenTarget & { readonly mixed: boolean; readonly editable: boolean },
+    label?: ReactNode,
+    fieldMarks?: ReactNode,
+  ): TokenParts => {
+    if (!tokens || !target.editable || !takesTokens(target.property)) {
+      return { chip: null, button: null };
+    }
+    if (!target.mixed && chipFor(tokens, target.value)) {
+      return {
+        chip: (
+          <TokenChipField
+            tokens={tokens}
+            target={target}
+            label={label}
+            marks={fieldMarks}
+            disabled={disabled}
+          />
+        ),
+        button: null,
+      };
+    }
+    return {
+      chip: null,
+      button: disabled ? null : <TokenPickerButton tokens={tokens} target={target} />,
+    };
+  };
+  const fieldTokens = (field: FieldView, label?: ReactNode) =>
+    tokenParts(
+      {
+        property: field.property,
+        value: field.value,
+        mixed: field.mixed,
+        editable: field.editable,
+        ariaLabel: field.label,
+        onCommit: (value) => actions.commit({ [field.property]: value }),
+      },
+      label,
+      marks(field),
+    );
 
   const marks = (field: FieldView | undefined, extra?: ReadonlyArray<string>) =>
     field ? (
@@ -110,8 +177,11 @@ export function DesignTab(props: DesignTabProps) {
     field: FieldView | undefined,
     label: ReactNode,
     extra?: { readonly unit?: string; readonly min?: number; readonly step?: number },
-  ) =>
-    field ? (
+  ) => {
+    if (!field) return null;
+    const parts = fieldTokens(field, label);
+    if (parts.chip) return <div key={field.key}>{parts.chip}</div>;
+    return (
       <CssNumberField
         key={field.key}
         label={label}
@@ -120,29 +190,51 @@ export function DesignTab(props: DesignTabProps) {
         mixed={field.mixed}
         editable={field.editable}
         disabled={disabled}
-        marks={marks(field)}
+        marks={
+          <>
+            {marks(field)}
+            {parts.button}
+          </>
+        }
         {...extra}
         onPreview={(value) => actions.preview({ [field.property]: value })}
         onCommit={(value, scrub) =>
           actions.commit({ [field.property]: value }, scrub ? actions.newGroup("scrub") : undefined)
         }
       />
-    ) : null;
+    );
+  };
 
-  const text = (field: FieldView | undefined, placeholder?: string) =>
-    field ? (
-      <FieldRow key={field.key} label={field.label} marks={marks(field)}>
-        <CssTextField
-          ariaLabel={field.label}
-          value={field.value}
-          mixed={field.mixed}
-          editable={field.editable}
-          disabled={disabled}
-          {...(placeholder ? { placeholder } : {})}
-          onCommit={(value) => actions.commit({ [field.property]: value })}
-        />
+  const text = (field: FieldView | undefined, placeholder?: string) => {
+    if (!field) return null;
+    const parts = fieldTokens(field);
+    return (
+      <FieldRow
+        key={field.key}
+        label={field.label}
+        marks={
+          parts.chip ? null : (
+            <>
+              {marks(field)}
+              {parts.button}
+            </>
+          )
+        }
+      >
+        {parts.chip ?? (
+          <CssTextField
+            ariaLabel={field.label}
+            value={field.value}
+            mixed={field.mixed}
+            editable={field.editable}
+            disabled={disabled}
+            {...(placeholder ? { placeholder } : {})}
+            onCommit={(value) => actions.commit({ [field.property]: value })}
+          />
+        )}
       </FieldRow>
-    ) : null;
+    );
+  };
 
   const select = (field: FieldView | undefined, values: ReadonlyArray<string>) =>
     field ? (
@@ -159,22 +251,38 @@ export function DesignTab(props: DesignTabProps) {
       </FieldRow>
     ) : null;
 
-  const color = (field: FieldView | undefined) =>
-    field ? (
-      <FieldRow key={field.key} label={field.label} marks={marks(field)}>
-        <CssColorField
-          ariaLabel={field.label}
-          value={field.value}
-          mixed={field.mixed}
-          editable={field.editable}
-          disabled={disabled}
-          openGroup={() => actions.newGroup("picker")}
-          onPreview={(hex) => actions.preview({ [field.property]: hex })}
-          onEndPreview={actions.endPreview}
-          onCommit={(value, groupId) => actions.commit({ [field.property]: value }, groupId)}
-        />
+  const color = (field: FieldView | undefined) => {
+    if (!field) return null;
+    const parts = fieldTokens(field);
+    return (
+      <FieldRow
+        key={field.key}
+        label={field.label}
+        marks={
+          parts.chip ? null : (
+            <>
+              {marks(field)}
+              {parts.button}
+            </>
+          )
+        }
+      >
+        {parts.chip ?? (
+          <CssColorField
+            ariaLabel={field.label}
+            value={field.value}
+            mixed={field.mixed}
+            editable={field.editable}
+            disabled={disabled}
+            openGroup={() => actions.newGroup("picker")}
+            onPreview={(hex) => actions.preview({ [field.property]: hex })}
+            onEndPreview={actions.endPreview}
+            onCommit={(value, groupId) => actions.commit({ [field.property]: value }, groupId)}
+          />
+        )}
       </FieldRow>
-    ) : null;
+    );
+  };
 
   const fieldsOf = (section: SectionView) => {
     const get = (key: string) => section.fields.find((field) => field.key === key);
@@ -183,6 +291,7 @@ export function DesignTab(props: DesignTabProps) {
         return (
           <LayoutFields
             get={get}
+            tokenParts={tokenParts}
             actions={actions}
             disabled={disabled}
             number={number}
@@ -283,6 +392,15 @@ export function DesignTab(props: DesignTabProps) {
 
   return (
     <div className="flex flex-col gap-0.5 p-2">
+      {props.modes ? (
+        <ModesSection
+          rows={props.modes.rows}
+          systemDark={props.modes.systemDark}
+          frame={props.modes.frame}
+          disabled={disabled}
+          onChange={props.modes.onChange}
+        />
+      ) : null}
       {view.sections.map((section, index) => {
         const folds = FOLDS_WHEN_EMPTY.has(section.key);
         const open = opened[section.key] ?? (!folds || section.hasValues);
@@ -292,7 +410,7 @@ export function DesignTab(props: DesignTabProps) {
             open={open}
             onOpenChange={(next) => setOpened({ ...opened, [section.key]: next })}
           >
-            <DisclosureRow divider={index > 0}>
+            <DisclosureRow divider={index > 0 || Boolean(props.modes)}>
               <DisclosureRowTrigger
                 icon={SECTION_ICONS[section.key]}
                 summary={folds && !section.hasValues ? "None" : undefined}
@@ -337,6 +455,10 @@ function LayoutFields(
   props: Render & {
     readonly get: Get;
     readonly text: (field: FieldView | undefined) => ReactNode;
+    readonly tokenParts: (
+      target: TokenTarget & { readonly mixed: boolean; readonly editable: boolean },
+      label?: ReactNode,
+    ) => TokenParts;
   },
 ) {
   const { get, actions, disabled } = props;
@@ -344,8 +466,27 @@ function LayoutFields(
   const mode = layoutMode(display);
   const padding = get("padding");
   const rows = padding && !padding.mixed ? paddingRows(padding.value) : null;
-  const side = (label: ReactNode, name: string, value: string, longhands: ReadonlyArray<string>) =>
-    padding ? (
+  const side = (
+    label: ReactNode,
+    name: string,
+    value: string,
+    longhands: ReadonlyArray<string>,
+  ) => {
+    if (!padding) return null;
+    const parts = props.tokenParts(
+      {
+        property: longhands[0]!,
+        value,
+        mixed: padding.mixed,
+        editable: padding.editable,
+        ariaLabel: `Padding ${name}`,
+        onCommit: (next) =>
+          actions.commit(Object.fromEntries(longhands.map((property) => [property, next]))),
+      },
+      label,
+    );
+    if (parts.chip) return <div key={name}>{parts.chip}</div>;
+    return (
       <CssNumberField
         key={name}
         label={label}
@@ -355,6 +496,7 @@ function LayoutFields(
         editable={padding.editable}
         disabled={disabled}
         min={0}
+        marks={parts.button}
         onPreview={(next) =>
           actions.preview(Object.fromEntries(longhands.map((property) => [property, next])))
         }
@@ -365,7 +507,8 @@ function LayoutFields(
           )
         }
       />
-    ) : null;
+    );
+  };
   const setMode = (next: "block" | "flex" | "grid") => {
     if (next === mode) return;
     if (next === "flex") actions.commit({ display: "flex", "flex-direction": "column" });

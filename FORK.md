@@ -68,3 +68,10 @@ Places where loucode edits upstream T3 Code files (ADR 0021). Fork code lives in
 - `apps/server/src/observability/RpcInstrumentation.ts`: the "design" aggregate for the theme RPCs.
 - `packages/design-core/src/css.ts`: parsed items carry source offsets, so theme edits splice only value text.
 - `packages/design-core/src/history.ts`: a `theme` undo entry for theme file splices.
+
+## Design canvas step 2: canvas and inspector
+
+- `packages/design-core/src/themeCss.ts`: `emitThemeCss` takes an optional `media` list that pins `prefers-color-scheme`-only modes on or off, for the canvas's "Preview as dark".
+- `packages/design-core/src/theme.ts`: builds the token map with a loop instead of `Map.groupBy`, which the web app's ES2023 lib doesn't type.
+- `packages/design-core/package.json`: exports `./fixtures/themes` for the web tests.
+- `apps/web/src/design/canvas/DesignPlace.tsx`: a `NO_DESIGN_THEME` placeholder where `useDesignTheme(checkout)` plugs in, the "Preview as dark" header toggle, and the theme passed to the canvas, inspector and agent screenshots.

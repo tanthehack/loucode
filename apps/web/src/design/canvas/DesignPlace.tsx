@@ -1,8 +1,9 @@
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { ThreadId, type DesignClientRequest, type DesignClientResponse } from "@t3tools/contracts";
-import type { DesignPageId } from "@t3tools/contracts/designCanvas";
+import type { DesignModeKey, DesignPageId } from "@t3tools/contracts/designCanvas";
+import type { Theme } from "@t3tools/design-core/theme";
 import { useNavigate } from "@tanstack/react-router";
-import { ArrowLeftIcon, ChevronDownIcon, GitBranchIcon } from "lucide-react";
+import { ArrowLeftIcon, ChevronDownIcon, GitBranchIcon, MoonIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useStore } from "zustand";
 
@@ -16,6 +17,7 @@ import {
 } from "../../components/ui/menu";
 import { SidebarInset, useSidebar } from "../../components/ui/sidebar";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "../../components/ui/tabs";
+import { Toggle } from "../../components/ui/toggle";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../../components/ui/tooltip";
 import {
   WorkspaceBreadcrumb,
@@ -24,6 +26,7 @@ import {
 } from "../../components/WorkspaceBreadcrumb";
 import { WorkspacePageHeader } from "../../components/WorkspacePageHeader";
 import { isElectron } from "../../env";
+import { useStableCallback } from "../../hooks/useStableCallback";
 import { useProject } from "../../state/entities";
 import { useEnvironment } from "../../state/environments";
 import {
@@ -51,7 +54,8 @@ import {
 } from "./checkout";
 import { designPlaceExitHref } from "./designPlaceNavigation";
 import { createDesignEditing } from "./editing/designEditing";
-import { InspectorPanel } from "./InspectorPanel";
+import { systemDarkMode } from "./inspector/modeRows";
+import { InspectorPanel, type ThemeEditHandler } from "./InspectorPanel";
 import { LayersPanel } from "./LayersPanel";
 import { captureDesignScreenshot } from "./screenshot/captureForCheckout";
 import { readDesktopDesignCapture } from "./screenshot/screenshotBridge";
@@ -83,11 +87,19 @@ export default function DesignPlace(props: {
 /** Step 0 has no project tokens yet (no server source for them), so frames draw without values. */
 const DESIGN_TOKENS: { readonly [name: string]: string } = {};
 
+/** Until the Tokens view's `useDesignTheme(checkout)` is wired in, frames draw without a theme. */
+const NO_DESIGN_THEME: {
+  readonly theme: Theme | null;
+  readonly applyThemeEdits?: ThemeEditHandler;
+} = { theme: null };
+const NO_PREVIEW: ReadonlyArray<DesignModeKey> = [];
+
 /** Answers what an agent asks the open canvas for, on behalf of its design tools. */
 async function answerAgent(
   request: DesignClientRequest,
   canvas: DesignCanvasState,
   source: DesignCanvasSource,
+  theme: Theme | null,
 ): Promise<DesignClientResponse["result"]> {
   if (request.kind === "selection") {
     const selection = useDesignSelectionStore.getState();
@@ -97,7 +109,7 @@ async function answerAgent(
         : (canvas.frames[frameKey(selection.pageId, frameId)]?.doc ?? null);
     return { kind: "selection", selection: selectionForAgent(selection, docForFrame) };
   }
-  const outcome = await captureDesignScreenshot(source, request.input, DESIGN_TOKENS);
+  const outcome = await captureDesignScreenshot(source, request.input, DESIGN_TOKENS, theme);
   if (!outcome.ok) return { kind: "error", message: outcome.error.message.slice(0, 500) };
   const { mimeType, width, height, data } = outcome.result;
   return { kind: "screenshot", capture: { mimeType, width, height, data } };
@@ -122,6 +134,12 @@ function DesignPlaceForCheckout(props: {
   const status = canvasDisplayStatus(canvas.status, connection);
   const [dockTab, setDockTab] = useState<DockTab>(search.thread ? "thread" : "layers");
   const checkoutKey = designCheckoutKey(checkout);
+  const { theme, applyThemeEdits } = NO_DESIGN_THEME;
+  const currentTheme = useStableCallback(() => theme);
+  // "Preview as dark" for themes whose dark follows the system only; app state, never saved.
+  const [previewDark, setPreviewDark] = useState(false);
+  const systemDark = theme ? systemDarkMode(theme) : null;
+  const previewModes = previewDark && systemDark ? [systemDark] : NO_PREVIEW;
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- follows the checkout's design/ folder through the canvas source while the place is open
   useEffect(() => {
@@ -138,9 +156,9 @@ function DesignPlaceForCheckout(props: {
   useEffect(
     () =>
       answerDesignClientRequests(target, readDesktopDesignCapture() !== null, (request) =>
-        answerAgent(request, controller.store.getState(), source),
+        answerAgent(request, controller.store.getState(), source, currentTheme()),
       ),
-    [target, controller, source],
+    [target, controller, source, currentTheme],
   );
 
   useCollapseThreadSidebarWhileOpen();
@@ -229,6 +247,17 @@ function DesignPlaceForCheckout(props: {
               {checkout.worktreePath ?? project?.workspaceRoot ?? checkoutLabel}
             </TooltipPopup>
           </Tooltip>
+          {systemDark ? (
+            <Toggle
+              size="sm"
+              pressed={previewDark}
+              onPressedChange={setPreviewDark}
+              className="[-webkit-app-region:no-drag]"
+            >
+              <MoonIcon aria-hidden />
+              Preview as dark
+            </Toggle>
+          ) : null}
           <Button
             variant="ghost"
             size="sm"
@@ -291,6 +320,8 @@ function DesignPlaceForCheckout(props: {
                 page={currentPage}
                 loaded={loaded}
                 tokens={DESIGN_TOKENS}
+                theme={theme}
+                previewModes={previewModes}
                 {...editing.callbacks}
                 onTargetWidthChange={setViewWidth}
               />
@@ -304,6 +335,9 @@ function DesignPlaceForCheckout(props: {
               controller={controller}
               editor={editing.editor}
               measureNode={measureCanvasNode}
+              theme={theme}
+              previewModes={previewModes}
+              {...(applyThemeEdits ? { onThemeEdit: applyThemeEdits } : {})}
             />
           </aside>
         </div>

@@ -1,5 +1,8 @@
+import { BRAND_CSS } from "@t3tools/design-core/fixtures/themes";
 import { findElement } from "@t3tools/design-core/model";
+import { setModesOps } from "@t3tools/design-core/modes";
 import { applyFrameOps, setTextOps } from "@t3tools/design-core/ops";
+import { parseTheme } from "@t3tools/design-core/theme";
 import * as Result from "effect/Result";
 import { createRef } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
@@ -44,6 +47,27 @@ describe("DesignCanvas", () => {
     );
     expect(columns(node(screen.container, "pricing", "plans"))).toBe(3);
     expect(columns(node(screen.container, "pricing-sm", "plans"))).toBe(1);
+  });
+
+  it("draws frames with the theme's tokens and switches them when the frame's mode is set", async () => {
+    const theme = parseTheme([{ path: "theme.css", text: BRAND_CSS }]);
+    await using screen = await render(canvas({ theme }), { container: sizedContainer() });
+    const background = () =>
+      getComputedStyle(node(screen.container, "welcome", "root")).backgroundColor;
+    await vi.waitFor(() => expect(background()).toBe("rgb(255, 255, 255)"));
+    expect(getComputedStyle(node(screen.container, "welcome", "cta")).backgroundColor).toBe(
+      "rgb(47, 111, 237)",
+    );
+    const welcome = FIXTURE_FRAMES.get("welcome")!.doc!;
+    const ops = Result.getOrThrow(setModesOps(welcome, "root", theme, { set: [".dark"] }));
+    const dark = Result.getOrThrow(applyFrameOps(welcome, ops)).doc;
+    await screen.rerender(
+      canvas({
+        theme,
+        frames: new Map(FIXTURE_FRAMES).set("welcome", { doc: dark, revision: 2 }),
+      }),
+    );
+    await vi.waitFor(() => expect(background()).toBe("rgb(18, 18, 18)"));
   });
 
   it("redraws only the frame whose model changed", async () => {

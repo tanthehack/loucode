@@ -3,6 +3,7 @@
 // from files agents write, and the app holds the user's server connection.
 import type {
   DesignFrameHeight,
+  DesignModeKey,
   DesignNodeId,
   DesignStyleState,
 } from "@t3tools/contracts/designCanvas";
@@ -13,6 +14,8 @@ import {
   emitTokenCss,
 } from "@t3tools/design-core/frameCss";
 import type { ElementNode, FrameDoc } from "@t3tools/design-core/model";
+import type { Theme } from "@t3tools/design-core/theme";
+import { emitThemeCss } from "@t3tools/design-core/themeCss";
 
 // `all: initial` resets the app's inherited look; custom properties survive it, which is why
 // tokens are namespaced. The root's min-height ties with a node rule and loses by sheet order.
@@ -84,6 +87,13 @@ export const writeTokenSheet = (
   sheet: CSSStyleSheet,
   tokens: { readonly [name: string]: string },
 ) => sheet.replaceSync(emitTokenCss(tokens, "canvas"));
+
+/** The project's theme, each mode on its own selector; `media` pins system-only modes. */
+export const writeThemeSheet = (
+  sheet: CSSStyleSheet,
+  theme: Theme,
+  media: ReadonlyArray<DesignModeKey>,
+) => sheet.replaceSync(emitThemeCss(theme, "canvas", { media }));
 
 /** The host's size from page.json. A hugging frame can't be a size container, so no `cqh`. */
 export function frameHostStyle(width: number, height: DesignFrameHeight) {

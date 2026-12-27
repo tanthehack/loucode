@@ -3,6 +3,7 @@
 import type {
   DesignFrameId,
   DesignGetSelectionResult,
+  DesignModeKey,
   DesignNodeId,
   DesignPageId,
   DesignStyleTarget,
@@ -11,6 +12,7 @@ import { targetForWidth, type Breakpoint } from "@t3tools/design-core/breakpoint
 import { findElement, type FrameDoc } from "@t3tools/design-core/model";
 import type { FrameOp } from "@t3tools/design-core/ops";
 import type { PageFile, PageFrame } from "@t3tools/design-core/pageFile";
+import type { Theme } from "@t3tools/design-core/theme";
 
 import {
   fitBounds,
@@ -41,6 +43,7 @@ import {
   findNodeElement,
   frameHostStyle,
   renderFrame,
+  writeThemeSheet,
   writeTokenSheet,
   type ForcedState,
 } from "./frameDom";
@@ -160,6 +163,8 @@ export class CanvasController implements DesignCanvasHandle, CommandHost {
   private docs: ReadonlyMap<string, FrameDoc | null> = new Map();
   private fittedPageId: DesignPageId | null = null;
   private tokensCss: string | null = null;
+  private sheetTheme: Theme | null = null;
+  private sheetMedia = "";
   private editing: CanvasEditing = { breakpoints: [] };
 
   private outlineRects: {
@@ -297,9 +302,20 @@ export class CanvasController implements DesignCanvasHandle, CommandHost {
 
   setTokens(tokens: { readonly [name: string]: string }) {
     const css = JSON.stringify(tokens);
-    if (css === this.tokensCss) return;
+    if (css === this.tokensCss && this.sheetTheme === null) return;
     this.tokensCss = css;
+    this.sheetTheme = null;
     writeTokenSheet(this.tokenSheet, tokens);
+  }
+
+  /** Rebuilds the shared token sheet only when the theme or the pinned system modes change. */
+  setTheme(theme: Theme, media: ReadonlyArray<DesignModeKey>) {
+    const key = media.join(" ");
+    if (theme === this.sheetTheme && key === this.sheetMedia) return;
+    this.sheetTheme = theme;
+    this.sheetMedia = key;
+    this.tokensCss = null;
+    writeThemeSheet(this.tokenSheet, theme, media);
   }
 
   setEditing(editing: CanvasEditing) {
