@@ -13,6 +13,7 @@ import {
   EnvironmentAuthorizationError,
   WS_METHODS,
   type DesignApplyMutationInput,
+  type DesignCanvasEvent,
   type DesignClientRequest,
   type DesignClientResponse,
   type DesignFrameChange,
@@ -45,6 +46,9 @@ export interface DesignCanvasTarget {
   readonly cwd: string;
 }
 
+/** The theme files or design.json changed (tokens/themeData.ts applies it). */
+export type DesignThemeEvent = Extract<DesignCanvasEvent, { readonly type: "theme" }>;
+
 /** Something in the checkout's `design/` folder changed. Ignore what isn't newer than you hold. */
 export type DesignCanvasChange =
   | { readonly kind: "pages"; readonly list: DesignListPagesResult }
@@ -55,7 +59,8 @@ export type DesignCanvasChange =
     }
   | { readonly kind: "page"; readonly page: DesignPageFileSnapshot }
   | { readonly kind: "markers"; readonly markers: ReadonlyArray<DesignWorkingOnMarker> }
-  | { readonly kind: "history"; readonly history: DesignHistoryState };
+  | { readonly kind: "history"; readonly history: DesignHistoryState }
+  | { readonly kind: "theme"; readonly event: DesignThemeEvent };
 
 /** What the place reads a checkout's canvas through. Tests pass a fake. */
 export interface DesignCanvasSource {
@@ -67,7 +72,7 @@ export interface DesignCanvasSource {
 
 const connection = AtomRegistry.getResult(appAtomRegistry, connectionAtomRuntime);
 
-function requestIn<A, E>(
+export function requestIn<A, E>(
   environmentId: EnvironmentId,
   effect: Effect.Effect<A, E, EnvironmentSupervisor.EnvironmentSupervisor>,
 ): Promise<A> {
@@ -102,6 +107,68 @@ function followIn<A, E>(
   return () => void Effect.runFork(Fiber.interrupt(fiber));
 }
 
+function canvasChangeOf(event: DesignCanvasEvent): DesignCanvasChange {
+  switch (event.type) {
+    case "pages":
+      return { kind: "pages", list: event.list };
+    case "frame":
+      return { kind: "frame", frame: event.frame, change: event.change };
+    case "page":
+      return { kind: "page", page: event.page };
+    case "markers":
+      return { kind: "markers", markers: event.markers };
+    case "history":
+      return { kind: "history", history: event.history };
+    case "theme":
+      return { kind: "theme", event };
+  }
+}
+
+interface SharedCanvasStream {
+  readonly listeners: Set<(change: DesignCanvasChange) => void>;
+  /** The newest of each, for a listener that joins after the stream sent its current state. */
+  readonly latest: Map<"pages" | "markers" | "history", DesignCanvasChange>;
+  readonly stop: () => void;
+}
+
+/** One stream per checkout, however many parts of the place follow it (the canvas, the theme). */
+const canvasStreams = new Map<string, SharedCanvasStream>();
+
+function followDesignCanvas(
+  target: DesignCanvasTarget,
+  listener: (change: DesignCanvasChange) => void,
+): () => void {
+  const key = `${target.environmentId}\u0000${target.cwd}`;
+  let stream = canvasStreams.get(key);
+  if (stream === undefined) {
+    const listeners = new Set<(change: DesignCanvasChange) => void>();
+    const latest: SharedCanvasStream["latest"] = new Map();
+    const stop = followIn(
+      target.environmentId,
+      subscribe(WS_METHODS.subscribeDesignCanvas, { cwd: target.cwd }),
+      (event) => {
+        const change = canvasChangeOf(event);
+        if (change.kind === "pages" || change.kind === "markers" || change.kind === "history") {
+          latest.set(change.kind, change);
+        }
+        for (const each of listeners) each(change);
+      },
+    );
+    stream = { listeners, latest, stop };
+    canvasStreams.set(key, stream);
+  } else {
+    for (const change of stream.latest.values()) listener(change);
+  }
+  const joined = stream;
+  joined.listeners.add(listener);
+  return () => {
+    joined.listeners.delete(listener);
+    if (joined.listeners.size > 0 || canvasStreams.get(key) !== joined) return;
+    canvasStreams.delete(key);
+    joined.stop();
+  };
+}
+
 /** The server's design RPC for one checkout. Subscribe before reading so nothing is missed. */
 export function createDesignCanvasSource(target: DesignCanvasTarget): DesignCanvasSource {
   const { environmentId, cwd } = target;
@@ -109,21 +176,7 @@ export function createDesignCanvasSource(target: DesignCanvasTarget): DesignCanv
     listPages: () => requestIn(environmentId, request(WS_METHODS.designListPages, { cwd })),
     readPage: (pageId) =>
       requestIn(environmentId, request(WS_METHODS.designReadPage, { cwd, pageId })),
-    subscribe: (listener) =>
-      followIn(environmentId, subscribe(WS_METHODS.subscribeDesignCanvas, { cwd }), (event) => {
-        switch (event.type) {
-          case "pages":
-            return listener({ kind: "pages", list: event.list });
-          case "frame":
-            return listener({ kind: "frame", frame: event.frame, change: event.change });
-          case "page":
-            return listener({ kind: "page", page: event.page });
-          case "markers":
-            return listener({ kind: "markers", markers: event.markers });
-          case "history":
-            return listener({ kind: "history", history: event.history });
-        }
-      }),
+    subscribe: (listener) => followDesignCanvas(target, listener),
   };
 }
 

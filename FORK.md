@@ -68,3 +68,11 @@ Places where loucode edits upstream T3 Code files (ADR 0021). Fork code lives in
 - `apps/server/src/observability/RpcInstrumentation.ts`: the "design" aggregate for the theme RPCs.
 - `packages/design-core/src/css.ts`: parsed items carry source offsets, so theme edits splice only value text.
 - `packages/design-core/src/history.ts`: a `theme` undo entry for theme file splices.
+
+## Design canvas step 2: tokens view
+
+- `apps/web/src/design/canvas/canvasSource.ts`: the `theme` stream event, and one shared `subscribeDesignCanvas` stream per checkout for the canvas and the theme (`requestIn` exported for `design.readTheme`).
+- `apps/web/src/design/canvas/DesignPlace.tsx`: `useDesignTheme(target)`, and the Tokens view replaces the canvas and inspector while open.
+- `apps/web/src/design/canvas/LayersPanel.tsx`: the "Tokens" entry above Pages.
+- `packages/design-core/package.json`: exports `./fixtures/themes` for the web tests.
+- `packages/design-core/src/theme.ts`: groups declarations without `Map.groupBy`, which the web app's TypeScript lib lacks.
