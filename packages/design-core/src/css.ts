@@ -6,21 +6,33 @@ import { DESIGN_STYLE_STATES } from "@t3tools/contracts/designCanvas";
 
 import { compareBlocks, type Declaration, type NodeStyle } from "./model.ts";
 
+/** Where an item sits in the parsed source: `raw` is `source.slice(start, end)`. */
+interface CssSpan {
+  readonly start: number;
+  readonly end: number;
+}
+
 export type CssItem =
-  | {
+  | (CssSpan & {
       readonly type: "declaration";
       readonly property: string;
       readonly value: string;
       readonly raw: string;
-    }
-  | {
+      /** `value` is `source.slice(valueStart, valueEnd)`. */
+      readonly valueStart: number;
+      readonly valueEnd: number;
+    })
+  | (CssSpan & {
       readonly type: "block";
       readonly prelude: string;
       readonly body: ReadonlyArray<CssItem>;
       readonly raw: string;
-    }
-  | { readonly type: "other"; readonly raw: string }
-  | { readonly type: "comment"; readonly raw: string };
+      /** Just after `{`, and at `}` (the source's end when unterminated). */
+      readonly bodyStart: number;
+      readonly bodyEnd: number;
+    })
+  | (CssSpan & { readonly type: "other"; readonly raw: string })
+  | (CssSpan & { readonly type: "comment"; readonly raw: string });
 
 export interface CssParseResult {
   readonly items: ReadonlyArray<CssItem>;
@@ -73,16 +85,28 @@ function skipString(source: string, start: number): number {
 /** True when a declaration value can't escape its declaration (no stray `;`, `{`, `}`). */
 export const isContainedValue = (value: string) => scanToBoundary(value, 0) === value.length;
 
-function toLeaf(text: string, raw: string): CssItem {
+function toLeaf(text: string, raw: string, start: number): CssItem {
+  const end = start + raw.length;
   const colon = text.indexOf(":");
   if (!text.startsWith("@") && colon > 0) {
     const property = text.slice(0, colon).trim();
-    const value = text.slice(colon + 1).trim();
+    const afterColon = text.slice(colon + 1);
+    const value = afterColon.trim();
     if (PROPERTY.test(property) && value.length > 0) {
-      return { type: "declaration", property, value, raw };
+      const valueStart = start + colon + 1 + (afterColon.length - afterColon.trimStart().length);
+      return {
+        type: "declaration",
+        property,
+        value,
+        raw,
+        start,
+        end,
+        valueStart,
+        valueEnd: valueStart + value.length,
+      };
     }
   }
-  return { type: "other", raw };
+  return { type: "other", raw, start, end };
 }
 
 function parseList(
@@ -102,14 +126,14 @@ function parseList(
     if (source.startsWith("/*", index)) {
       const close = source.indexOf("*/", index + 2);
       const end = close === -1 ? source.length : close + 2;
-      items.push({ type: "comment", raw: source.slice(index, end) });
+      items.push({ type: "comment", raw: source.slice(index, end), start: index, end });
       unterminated ||= close === -1;
       index = end;
       continue;
     }
     if (source[index] === "}") {
       if (nested) return { items, end: index + 1, unterminated };
-      items.push({ type: "other", raw: "}" });
+      items.push({ type: "other", raw: "}", start: index, end: index + 1 });
       index += 1;
       continue;
     }
@@ -118,11 +142,16 @@ function parseList(
     const char = source[boundary];
     if (char === "{") {
       const inner = parseList(source, boundary + 1, true);
+      const raw = source.slice(itemStart, inner.end).trim();
       items.push({
         type: "block",
         prelude: source.slice(itemStart, boundary).trim().replace(/\s+/g, " "),
         body: inner.items,
-        raw: source.slice(itemStart, inner.end).trim(),
+        raw,
+        start: itemStart,
+        end: itemStart + raw.length,
+        bodyStart: boundary + 1,
+        bodyEnd: inner.unterminated ? source.length : inner.end - 1,
       });
       unterminated ||= inner.unterminated;
       index = inner.end;
@@ -131,12 +160,13 @@ function parseList(
         toLeaf(
           source.slice(itemStart, boundary).trim(),
           source.slice(itemStart, boundary + 1).trim(),
+          itemStart,
         ),
       );
       index = boundary + 1;
     } else {
       const text = source.slice(itemStart, boundary).trim();
-      items.push(toLeaf(text, text));
+      items.push(toLeaf(text, text, itemStart));
       index = boundary;
     }
   }

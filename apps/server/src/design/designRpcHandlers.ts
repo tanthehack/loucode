@@ -54,6 +54,14 @@ export const make = Effect.gen(function* () {
       Stream.mapError(toRpcError),
     );
 
+  // Phase A of step 2 defines the theme RPCs; the theme service that answers them comes next.
+  const themeNotBuilt = () =>
+    Effect.fail(
+      new DesignCanvasRpcError({
+        failure: { code: "not_found", message: "Theme editing isn't built yet." },
+      }),
+    );
+
   return {
     [WS_METHODS.designListPages]: (input: DesignCheckoutInput) =>
       inCheckout(input.cwd, canvas.listPages(input.cwd)),
@@ -90,6 +98,9 @@ export const make = Effect.gen(function* () {
       ...input
     }: DesignCheckoutInput & DesignSetUserLockInput) =>
       inCheckout(cwd, canvas.setUserLock(cwd, input)),
+    [WS_METHODS.designReadTheme]: themeNotBuilt,
+    [WS_METHODS.designApplyThemeEdit]: themeNotBuilt,
+    [WS_METHODS.designUpdateDesignFile]: themeNotBuilt,
     [WS_METHODS.designRespondClientRequest]: bridge.respond,
     [WS_METHODS.subscribeDesignCanvas]: (input: DesignCheckoutInput) =>
       streamInCheckout(input.cwd, canvas.changes(input.cwd)),

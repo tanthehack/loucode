@@ -54,6 +54,38 @@
     "./inspector": {
       "types": "./src/inspector.ts",
       "import": "./src/inspector.ts"
+    },
+    "./theme": {
+      "types": "./src/theme.ts",
+      "import": "./src/theme.ts"
+    },
+    "./themeEdits": {
+      "types": "./src/themeEdits.ts",
+      "import": "./src/themeEdits.ts"
+    },
+    "./themeCss": {
+      "types": "./src/themeCss.ts",
+      "import": "./src/themeCss.ts"
+    },
+    "./tokenTypes": {
+      "types": "./src/tokenTypes.ts",
+      "import": "./src/tokenTypes.ts"
+    },
+    "./collections": {
+      "types": "./src/collections.ts",
+      "import": "./src/collections.ts"
+    },
+    "./designFile": {
+      "types": "./src/designFile.ts",
+      "import": "./src/designFile.ts"
+    },
+    "./modes": {
+      "types": "./src/modes.ts",
+      "import": "./src/modes.ts"
+    },
+    "./frameTokens": {
+      "types": "./src/frameTokens.ts",
+      "import": "./src/frameTokens.ts"
     }
   },
   "scripts": {

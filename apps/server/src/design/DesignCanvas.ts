@@ -1464,9 +1464,10 @@ const make = Effect.gen(function* () {
               yield* fromStep(
                 tx.applyPage(entry.pageId, tx.page(entry.pageId).revision, entry.ops),
               );
-            } else {
+            } else if (entry.scope === "pages") {
               yield* fromStep(tx.applyPages(tx.pagesState().revision, entry.ops));
             }
+            // Theme steps are recorded once the theme service lands (step 2 Phase B).
           }
           checkout.history = taken.history;
           yield* commit(tx, { kind: direction, step: taken.step });

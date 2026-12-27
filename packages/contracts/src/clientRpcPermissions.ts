@@ -89,6 +89,8 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.designUndo]: AuthFilesystemWriteScope,
   [WS_METHODS.designRedo]: AuthFilesystemWriteScope,
   [WS_METHODS.designSetUserLock]: AuthFilesystemWriteScope,
+  [WS_METHODS.designApplyThemeEdit]: AuthFilesystemWriteScope,
+  [WS_METHODS.designUpdateDesignFile]: AuthFilesystemWriteScope,
 } as const;
 export type ClientGuardedRpcTag = keyof typeof CLIENT_GUARDED_RPC_SCOPES;
 

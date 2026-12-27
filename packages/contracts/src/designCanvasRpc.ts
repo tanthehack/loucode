@@ -13,6 +13,7 @@ import {
   DesignFrameId,
   DesignFrameIssue,
   DesignGetSelectionResult,
+  DesignEditTokensResult,
   DesignListPagesResult,
   DesignMutationId,
   DesignPageId,
@@ -22,6 +23,8 @@ import {
   DesignRevision,
   DesignScreenshotInput,
   DesignSetUserLockInput,
+  DesignTextSplice,
+  DesignTokenEdit,
   DesignToolError,
   DesignWorkingOnMarker,
   DesignWorkingOnResult,
@@ -39,6 +42,9 @@ export const DESIGN_CANVAS_WS_METHODS = {
   designUndo: "design.undo",
   designRedo: "design.redo",
   designSetUserLock: "design.setUserLock",
+  designReadTheme: "design.readTheme",
+  designApplyThemeEdit: "design.applyThemeEdit",
+  designUpdateDesignFile: "design.updateDesignFile",
   designRespondClientRequest: "design.respondClientRequest",
   subscribeDesignCanvas: "subscribeDesignCanvas",
   subscribeDesignClientRequests: "subscribeDesignClientRequests",
@@ -116,10 +122,59 @@ export const DesignFrameChange = Schema.Struct({
 });
 export type DesignFrameChange = typeof DesignFrameChange.Type;
 
+/** One theme file. Parse the texts with design-core's `parseTheme`. */
+export const DesignThemeFileSnapshot = Schema.Struct({
+  /** Relative to the checkout. */
+  path: Schema.String,
+  /** A `package` theme is an installed design system: read-only (ADR 0009). */
+  origin: Schema.Literals(["project", "workspace-package", "package"]),
+  packageName: Schema.optionalKey(Schema.String),
+  packageVersion: Schema.optionalKey(Schema.String),
+  /** Null when the file is missing. */
+  text: Schema.NullOr(Schema.String),
+  error: Schema.optionalKey(Schema.String),
+});
+export type DesignThemeFileSnapshot = typeof DesignThemeFileSnapshot.Type;
+
+/** The theme files, in cascade order, and design/design.json. One revision covers them all. */
+export const DesignThemeSnapshot = Schema.Struct({
+  revision: DesignRevision,
+  /**
+   * False while the files are the ones the server found and Lou hasn't confirmed them.
+   * Confirming saves their paths in design/design.json (ADR 0037).
+   */
+  confirmed: Schema.Boolean,
+  /** Decode with design-core's `decodeDesignFile`. Null when the file doesn't exist. */
+  designJson: Schema.NullOr(Schema.String),
+  designJsonError: Schema.optionalKey(Schema.String),
+  files: Schema.Array(DesignThemeFileSnapshot),
+});
+export type DesignThemeSnapshot = typeof DesignThemeSnapshot.Type;
+
+/** Theme edits from the Tokens view and the inspector. The server plans them with design-core. */
+export const DesignApplyThemeEditInput = Schema.Struct({
+  ...Checkout,
+  expectedRevision: DesignRevision,
+  mutationId: DesignMutationId,
+  groupId: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(128))),
+  edits: Schema.Array(DesignTokenEdit).check(Schema.isMinLength(1), Schema.isMaxLength(100)),
+});
+export type DesignApplyThemeEditInput = typeof DesignApplyThemeEditInput.Type;
+
+/** Replaces design/design.json: confirming theme files, regrouping collections. Undoable. */
+export const DesignUpdateDesignFileInput = Schema.Struct({
+  ...Checkout,
+  expectedRevision: DesignRevision,
+  mutationId: DesignMutationId,
+  /** Encode with design-core's `encodeDesignFile`. */
+  designJson: Schema.String.check(Schema.isMaxLength(256 * 1024)),
+});
+export type DesignUpdateDesignFileInput = typeof DesignUpdateDesignFileInput.Type;
+
 /**
  * Live changes to one checkout's canvas. Subscribe before reading so nothing is missed, and
  * ignore frame and page events whose revision is not newer than what you hold.
- * The stream starts with `pages`, `markers` and `history` events for the current state.
+ * The stream starts with `pages`, `markers`, `history` and `theme` events for the current state.
  */
 export const DesignCanvasEvent = Schema.Union([
   /** The page list changed: order, a page added or removed, or a page renamed. */
@@ -137,6 +192,19 @@ export const DesignCanvasEvent = Schema.Union([
     markers: Schema.Array(DesignWorkingOnMarker),
   }),
   Schema.Struct({ type: Schema.Literal("history"), history: DesignHistoryState }),
+  /**
+   * The theme changed. When `splices` is present and you hold `revision - 1`, apply them (and
+   * `designJson`, when present) to what you hold. Otherwise call `design.readTheme`.
+   */
+  Schema.Struct({
+    type: Schema.Literal("theme"),
+    revision: DesignRevision,
+    change: Schema.optionalKey(DesignFrameChange),
+    splices: Schema.optionalKey(
+      Schema.Array(Schema.Struct({ path: Schema.String, splices: Schema.Array(DesignTextSplice) })),
+    ),
+    designJson: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  }),
 ]);
 export type DesignCanvasEvent = typeof DesignCanvasEvent.Type;
 
@@ -260,6 +328,21 @@ export const DesignCanvasRpcs = [
   Rpc.make(DESIGN_CANVAS_WS_METHODS.designSetUserLock, {
     payload: Schema.Struct({ ...Checkout, ...DesignSetUserLockInput.fields }),
     success: DesignWorkingOnResult,
+    error: DesignRpcError,
+  }),
+  Rpc.make(DESIGN_CANVAS_WS_METHODS.designReadTheme, {
+    payload: DesignCheckoutInput,
+    success: DesignThemeSnapshot,
+    error: DesignRpcError,
+  }),
+  Rpc.make(DESIGN_CANVAS_WS_METHODS.designApplyThemeEdit, {
+    payload: DesignApplyThemeEditInput,
+    success: DesignEditTokensResult,
+    error: DesignRpcError,
+  }),
+  Rpc.make(DESIGN_CANVAS_WS_METHODS.designUpdateDesignFile, {
+    payload: DesignUpdateDesignFileInput,
+    success: DesignApplyMutationResult,
     error: DesignRpcError,
   }),
   Rpc.make(DESIGN_CANVAS_WS_METHODS.designRespondClientRequest, {

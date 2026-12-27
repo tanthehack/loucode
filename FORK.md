@@ -60,3 +60,11 @@ Places where loucode edits upstream T3 Code files (ADR 0021). Fork code lives in
 - `apps/web/src/design/canvas/DesignCanvas.tsx`: `onEdit` prop, `useTextEditing`, and the text editing notice.
 - `apps/server/src/preview/PreviewBrowser.ts`: the headless browser download resumes across restarts and fails only on a stall; `executableNoWait` answers with progress at once.
 - `apps/server/src/preview/ServerBrowser.test.ts`, `apps/server/src/htmlRender/HtmlRender.test.ts`: their PreviewBrowser fakes add `executableNoWait`.
+
+## Design canvas step 2: token contracts
+
+- `packages/contracts/src/designCanvasRpc.ts`, `packages/contracts/src/clientRpcPermissions.ts`: `design.readTheme`, `design.applyThemeEdit`, `design.updateDesignFile` and the `theme` canvas event; the two writes need filesystem write.
+- `apps/server/src/auth/RpcAuthorization.ts`: read scope for `design.readTheme`.
+- `apps/server/src/observability/RpcInstrumentation.ts`: the "design" aggregate for the theme RPCs.
+- `packages/design-core/src/css.ts`: parsed items carry source offsets, so theme edits splice only value text.
+- `packages/design-core/src/history.ts`: a `theme` undo entry for theme file splices.

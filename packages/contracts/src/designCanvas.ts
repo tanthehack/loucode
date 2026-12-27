@@ -108,6 +108,152 @@ export const DesignWorkingOnMarker = Schema.Struct({
 });
 export type DesignWorkingOnMarker = typeof DesignWorkingOnMarker.Type;
 
+/** A custom property the theme declares, with its dashes: `--color-primary`. */
+export const DesignTokenName = Schema.String.check(
+  Schema.isPattern(/^--[A-Za-z_][A-Za-z0-9_-]*$/),
+  Schema.isMaxLength(128),
+).annotate({ description: "Custom property name with its dashes, e.g. `--color-primary`." });
+export type DesignTokenName = typeof DesignTokenName.Type;
+
+/**
+ * A mode is a scope in the theme (ADR 0037): a class (`.dark`), an attribute value
+ * (`[data-theme=brand]`), or, when the theme has neither, `(prefers-color-scheme: dark)`.
+ */
+export const DesignModeKey = Schema.String.check(
+  Schema.isPattern(
+    /^(\.[A-Za-z_][A-Za-z0-9_-]*|\[[A-Za-z_][A-Za-z0-9_-]*=[A-Za-z0-9_-]+\]|\(prefers-color-scheme: (dark|light)\))$/,
+  ),
+).annotate({ description: "`.dark`, `[data-theme=brand]` or `(prefers-color-scheme: dark)`." });
+export type DesignModeKey = typeof DesignModeKey.Type;
+
+/**
+ * Modes that replace each other. A class is its own group (`.dark`: on or off); an attribute's
+ * values share one (`[data-theme]`).
+ */
+export const DesignModeGroupKey = Schema.String.check(
+  Schema.isPattern(
+    /^(\.[A-Za-z_][A-Za-z0-9_-]*|\[[A-Za-z_][A-Za-z0-9_-]*\]|\(prefers-color-scheme\))$/,
+  ),
+).annotate({ description: "`.dark` or `[data-theme]`." });
+export type DesignModeGroupKey = typeof DesignModeGroupKey.Type;
+
+export const DESIGN_TOKEN_TYPES = ["color", "length", "number", "font", "shadow", "other"] as const;
+export const DesignTokenType = Schema.Literals(DESIGN_TOKEN_TYPES);
+export type DesignTokenType = typeof DesignTokenType.Type;
+
+/**
+ * One text change in a file: at offset `at`, `remove` is replaced by `insert`. Splices in a list
+ * apply in order, each to the text the previous one left. Swapping `remove` and `insert`
+ * undoes one.
+ */
+export const DesignTextSplice = Schema.Struct({
+  at: NonNegativeInt,
+  remove: Schema.String,
+  insert: Schema.String,
+});
+export type DesignTextSplice = typeof DesignTextSplice.Type;
+
+const TokenValue = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(4096)).annotate({
+  description: "CSS value as written in the theme, e.g. `oklch(0.6 0.2 250)` or `var(--blue-500)`.",
+});
+
+const ModeField = Schema.optionalKey(
+  DesignModeKey.annotate({ description: "Omit for the base value." }),
+);
+
+/** An edit to the theme CSS (ADR 0037). Every edit changes only the text it has to. */
+export const DesignTokenEdit = Schema.Union([
+  Schema.Struct({
+    type: Schema.Literal("setValue"),
+    name: DesignTokenName,
+    mode: ModeField,
+    value: TokenValue,
+    override: Schema.optionalKey(
+      Schema.Boolean.annotate({
+        description:
+          "The token comes from a read-only design system: write the value into the project's theme instead.",
+      }),
+    ),
+  }),
+  /** Removes a mode's own value so the base value shows in that mode again. */
+  Schema.Struct({
+    type: Schema.Literal("clearValue"),
+    name: DesignTokenName,
+    mode: DesignModeKey,
+  }),
+  Schema.Struct({
+    type: Schema.Literal("createToken"),
+    name: DesignTokenName,
+    value: TokenValue,
+    modeValues: Schema.optionalKey(Schema.Record(DesignModeKey, TokenValue)),
+    collection: Schema.optionalKey(
+      Schema.String.check(Schema.isMaxLength(64)).annotate({
+        description: "Collection id to place it in. Defaults to the one its name implies.",
+      }),
+    ),
+  }),
+  Schema.Struct({
+    type: Schema.Literal("renameToken"),
+    name: DesignTokenName,
+    newName: DesignTokenName,
+  }),
+  Schema.Struct({
+    type: Schema.Literal("deleteToken"),
+    name: DesignTokenName,
+    replaceWith: Schema.optionalKey(
+      DesignTokenName.annotate({ description: "Point everything that uses it at this token." }),
+    ),
+  }),
+  Schema.Struct({
+    type: Schema.Literal("setAlias"),
+    name: DesignTokenName,
+    mode: ModeField,
+    target: DesignTokenName,
+  }),
+  /** Replaces an alias with the value it resolves to in that mode. */
+  Schema.Struct({
+    type: Schema.Literal("detachAlias"),
+    name: DesignTokenName,
+    mode: ModeField,
+  }),
+  /** Adds an empty scope block, so every token shows its base value until set. */
+  Schema.Struct({ type: Schema.Literal("addMode"), mode: DesignModeKey }),
+  Schema.Struct({ type: Schema.Literal("removeMode"), mode: DesignModeKey }),
+]);
+export type DesignTokenEdit = typeof DesignTokenEdit.Type;
+
+export const DesignThemeIssueCode = Schema.Literals([
+  "unterminated-css",
+  /** Custom properties in a selector that isn't the theme base or one mode scope. */
+  "unrecognised-scope",
+  /** Custom properties under a breakpoint, `@supports` or a variant that isn't a mode. */
+  "conditional-value",
+  /** `--color-*: initial` in `@theme`. */
+  "namespace-reset",
+  /** A declaration whose name the canvas can't edit, e.g. one with an escape. */
+  "unsupported-name",
+  /** A `prefers-color-scheme` block gives a token a different value than its mode scope. */
+  "mirror-differs",
+]);
+export type DesignThemeIssueCode = typeof DesignThemeIssueCode.Type;
+
+/** Something in a theme file the token model leaves as written (ADR 0035: nothing silent). */
+export const DesignThemeIssue = Schema.Struct({
+  code: DesignThemeIssueCode,
+  message: Schema.String,
+  path: Schema.String,
+  line: PositiveInt,
+});
+export type DesignThemeIssue = typeof DesignThemeIssue.Type;
+
+/** Nodes in one frame whose styles use a token. */
+export const DesignTokenUsage = Schema.Struct({
+  pageId: DesignPageId,
+  frameId: DesignFrameId,
+  nodeIds: Schema.Array(DesignNodeId),
+});
+export type DesignTokenUsage = typeof DesignTokenUsage.Type;
+
 export const DesignToolError = Schema.Union([
   Schema.Struct({
     code: Schema.Literal("stale_revision"),
@@ -120,11 +266,20 @@ export const DesignToolError = Schema.Union([
     message: Schema.String,
     marker: DesignWorkingOnMarker,
   }),
-  /** unreadable_file also covers a file with "dropped" issues: it isn't rewritten until fixed. */
+  /**
+   * unreadable_file also covers a file with "dropped" issues: it isn't rewritten until fixed.
+   * read_only: the token lives in an installed design system; `override` writes it here.
+   */
   Schema.Struct({
-    code: Schema.Literals(["not_found", "invalid_edit", "unreadable_file"]),
+    code: Schema.Literals(["not_found", "invalid_edit", "unreadable_file", "read_only"]),
     message: Schema.String,
     issues: Schema.optionalKey(Schema.Array(DesignFrameIssue)),
+  }),
+  /** Deleting a token frames still use. Delete it with `replaceWith` instead. */
+  Schema.Struct({
+    code: Schema.Literal("token_in_use"),
+    message: Schema.String,
+    usages: Schema.Array(DesignTokenUsage),
   }),
 ]);
 export type DesignToolError = typeof DesignToolError.Type;
@@ -571,3 +726,91 @@ export const DesignGetGuideResult = Schema.Struct({
   markdown: Schema.String,
 });
 export type DesignGetGuideResult = typeof DesignGetGuideResult.Type;
+
+// design_list_tokens
+
+export const DesignListTokensInput = Schema.Struct({
+  query: Schema.optionalKey(
+    Schema.String.check(Schema.isMaxLength(128)).annotate({
+      description: "Only tokens whose name contains this text.",
+    }),
+  ),
+  collection: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(64))),
+  type: Schema.optionalKey(DesignTokenType),
+});
+export type DesignListTokensInput = typeof DesignListTokensInput.Type;
+
+export const DesignTokenSummary = Schema.Struct({
+  name: DesignTokenName,
+  type: DesignTokenType,
+  /** `base` and each mode that sets its own value, as written (`var(--x)` is an alias). */
+  values: Schema.Record(Schema.String, Schema.String),
+  /** Comes from an installed design system. */
+  readOnly: Schema.optionalKey(Schema.Boolean),
+});
+export type DesignTokenSummary = typeof DesignTokenSummary.Type;
+
+export const DesignListTokensResult = Schema.Struct({
+  /** The theme's revision: every theme file and design/design.json together. */
+  revision: DesignRevision,
+  /** In cascade order: later files win. */
+  files: Schema.Array(Schema.Struct({ path: Schema.String, readOnly: Schema.Boolean })),
+  modeGroups: Schema.Array(
+    Schema.Struct({ group: DesignModeGroupKey, modes: Schema.Array(DesignModeKey) }),
+  ),
+  collections: Schema.Array(
+    Schema.Struct({
+      id: Schema.String,
+      name: Schema.String,
+      tokens: Schema.Array(DesignTokenSummary),
+    }),
+  ),
+  issues: Schema.Array(DesignThemeIssue),
+  /** Set when the list was cut short; narrow it with `query` or `collection`. */
+  truncated: Schema.optionalKey(Schema.Boolean),
+});
+export type DesignListTokensResult = typeof DesignListTokensResult.Type;
+
+// design_edit_tokens
+
+export const DesignEditTokensInput = Schema.Struct({
+  expectedRevision: DesignRevision.annotate({
+    description: "The theme revision from design_list_tokens.",
+  }),
+  mutationId: Schema.optionalKey(DesignMutationId),
+  edits: Schema.Array(DesignTokenEdit).check(Schema.isMinLength(1), Schema.isMaxLength(100)),
+});
+export type DesignEditTokensInput = typeof DesignEditTokensInput.Type;
+
+export const DesignEditTokensResult = Schema.Struct({
+  revision: DesignRevision,
+  /** Frames a rename or a delete with `replaceWith` rewrote. */
+  framesChanged: Schema.Array(
+    Schema.Struct({ pageId: DesignPageId, frameId: DesignFrameId, revision: DesignRevision }),
+  ),
+  /** Files outside design/ that still use an old name. Fix them in code. */
+  codeFiles: Schema.Array(Schema.String),
+});
+export type DesignEditTokensResult = typeof DesignEditTokensResult.Type;
+
+// design_set_modes
+
+export const DesignSetModesInput = Schema.Struct({
+  ...FrameEdit,
+  updates: Schema.Array(
+    Schema.Struct({
+      nodeIds: Schema.Array(DesignNodeId).check(Schema.isMinLength(1)),
+      set: Schema.optionalKey(
+        Schema.Array(DesignModeKey).annotate({
+          description: "Modes to put on these nodes. Use the frame's root node for the frame.",
+        }),
+      ),
+      clear: Schema.optionalKey(
+        Schema.Array(DesignModeGroupKey).annotate({
+          description: "Groups to take off, so the nodes follow their parent again.",
+        }),
+      ),
+    }),
+  ).check(Schema.isMinLength(1), Schema.isMaxLength(200)),
+});
+export type DesignSetModesInput = typeof DesignSetModesInput.Type;
